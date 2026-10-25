@@ -14,7 +14,12 @@ function Get-PhpDevelBuild {
         [Parameter(Mandatory = $true, Position=1, HelpMessage='Php Build Details')]
         [PSCustomObject] $BuildDetails,
         [Parameter(Mandatory = $false, Position=2, HelpMessage='Local PHP build path')]
-        [string] $PhpBuildPath = ''
+        [string] $PhpBuildPath = '',
+        [Parameter(Mandatory = $false, HelpMessage='Optional explicit input receipt accumulator')]
+        [hashtable] $ConsumptionReceipt = $null,
+        [Parameter(Mandatory = $false, HelpMessage='Receipt input role')]
+        [ValidateSet('runtime', 'devel')]
+        [string] $ReceiptRole = 'devel'
     )
     begin {
     }
@@ -34,6 +39,8 @@ function Get-PhpDevelBuild {
             $binZipFile = "php-devel-pack-$phpSemver-$tsPart-$($Config.vs_version)-$($Config.arch).zip"
             $binUrl = "$baseUrl/$binZipFile"
             $fallBackUrl = "$fallbackBaseUrl/$binZipFile"
+            $receiptSource = $null
+            $receiptUrl = $null
 
             if($Config.php_version -lt '7.4') {
                 $fallBackUrl = $fallBackUrl.replace("vc", "VC")
@@ -52,17 +59,41 @@ function Get-PhpDevelBuild {
                 Get-ChildItem -Path $PhpBuildPath | ForEach-Object { Write-Host "  - $($_.Name)" }
 
                 $localZipFile = Join-Path $PhpBuildPath $binZipFile
+                if ($phpSemver -eq 'master') {
+                    $masterPattern = '^php-devel-pack-[^/]+?-(?<thread>nts-)?Win32-' + [regex]::Escape($Config.vs_version) + '-' + [regex]::Escape($Config.arch) + '\.zip$'
+                    $masterCandidates = @(Get-ChildItem -LiteralPath $PhpBuildPath -File | Where-Object {
+                        $candidate = [regex]::Match($_.Name, $masterPattern)
+                        if (-not $candidate.Success) { return $false }
+                        $thread = if ($candidate.Groups['thread'].Success) { 'nts' } else { 'ts' }
+                        $thread -eq $Config.ts
+                    })
+                    if ($masterCandidates.Count -gt 1) {
+                        throw 'Multiple local PHP devel ZIPs match the requested master host'
+                    }
+                    if ($masterCandidates.Count -eq 1) {
+                        $localZipFile = $masterCandidates[0].FullName
+                        $binZipFile = $masterCandidates[0].Name
+                    }
+                    if ($masterCandidates.Count -eq 0) {
+                        throw 'No local PHP devel ZIP matches the requested master host; refusing an independent download'
+                    }
+                }
                 if (Test-Path $localZipFile) {
                     Write-Host "✓ Using local PHP devel build from: $localZipFile"
                     Copy-Item -Path $localZipFile -Destination $binZipFile -Force
+                    $receiptSource = 'local'
                 } else {
                     Write-Host "✗ Local PHP devel build not found at: $localZipFile"
                     Write-Host "Falling back to download"
                     try {
                         Get-File -Url $binUrl -OutFile $binZipFile
+                        $receiptSource = 'primary'
+                        $receiptUrl = $binUrl
                     } catch {
                         try {
                             Get-File -Url $fallBackUrl -OutFile $binZipFile
+                            $receiptSource = 'fallback'
+                            $receiptUrl = $fallBackUrl
                         } catch {
                             throw "Failed to download the build for PHP version $($Config.php_version)."
                         }
@@ -77,9 +108,13 @@ function Get-PhpDevelBuild {
                 }
                 try {
                     Get-File -Url $binUrl -OutFile $binZipFile
+                    $receiptSource = 'primary'
+                    $receiptUrl = $binUrl
                 } catch {
                     try {
                         Get-File -Url $fallBackUrl -OutFile $binZipFile
+                        $receiptSource = 'fallback'
+                        $receiptUrl = $fallBackUrl
                     } catch {
                         throw "Failed to download the build for PHP version $($Config.php_version)."
                     }
@@ -89,6 +124,24 @@ function Get-PhpDevelBuild {
             $currentDirectory = (Get-Location).Path
             $binZipFilePath = Join-Path $currentDirectory $binZipFile
             $binDirectoryPath = Join-Path $currentDirectory php-dev
+
+            if ($null -ne $ConsumptionReceipt) {
+                $selectedInput = Get-Item -LiteralPath $binZipFilePath
+                if ($selectedInput.PSIsContainer) {
+                    throw "Selected $ReceiptRole input is not a file"
+                }
+                $record = [ordered]@{
+                    role = $ReceiptRole
+                    filename = $selectedInput.Name
+                    bytes = [long]$selectedInput.Length
+                    sha256 = (Get-FileHash -LiteralPath $selectedInput.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    source = $receiptSource
+                }
+                if ($receiptSource -ne 'local') {
+                    $record.url = $receiptUrl
+                }
+                $ConsumptionReceipt[$ReceiptRole] = $record
+            }
 
             [System.IO.Compression.ZipFile]::ExtractToDirectory($binZipFilePath, $binDirectoryPath)
 

@@ -62,8 +62,11 @@ function Add-BuildRequirements {
                                       -VsVersion $VsVersion `
                                       -VsToolset $VsToolset
         $buildDetails = Get-PhpBuildDetails -Config $Config
-        $prefix = Get-PhpBuild -Config $config -BuildDetails $buildDetails -PhpBuildPath $PhpBuildPath
-        Get-PhpDevelBuild -Config $config -BuildDetails $buildDetails -PhpBuildPath $PhpBuildPath
+        $consumptionInputs = @{}
+        $prefix = Get-PhpBuild -Config $config -BuildDetails $buildDetails -PhpBuildPath $PhpBuildPath -ConsumptionReceipt $consumptionInputs -ReceiptRole runtime
+        $null = Get-PhpDevelBuild -Config $config -BuildDetails $buildDetails -PhpBuildPath $PhpBuildPath -ConsumptionReceipt $consumptionInputs -ReceiptRole devel
+        $config | Add-Member -NotePropertyName core_consumption_inputs -NotePropertyValue $consumptionInputs -Force
+        $config | Add-Member -NotePropertyName requested_ref -NotePropertyValue $ExtensionRef -Force
         Add-Dependencies -Config $config -Prefix $prefix
         return $config
     }

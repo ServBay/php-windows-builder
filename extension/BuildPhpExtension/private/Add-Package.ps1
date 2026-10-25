@@ -17,6 +17,14 @@ function Add-Package {
         try {
             Set-GAGroup start
             $currentDirectory = (Get-Location).Path
+            $staleReceipt = Join-Path $currentDirectory 'artifacts\consumed-core.json'
+            if (Test-Path -LiteralPath $staleReceipt) {
+                Remove-Item -LiteralPath $staleReceipt -Force
+            }
+            $staleReceiptTemp = $staleReceipt + '.tmp'
+            if (Test-Path -LiteralPath $staleReceiptTemp) {
+                Remove-Item -LiteralPath $staleReceiptTemp -Force
+            }
             New-Item -Path $currentDirectory\artifacts -ItemType Directory -Force | Out-Null
             $docsFiles = @("LICENSE", "COPYRIGHT", "COPYING")
             $docsFiles | ForEach-Object {
@@ -112,6 +120,64 @@ function Add-Package {
 
             Compress-Archive -Path * -DestinationPath "$artifact.zip"
             Remove-Item * -Recurse -Force -Exclude *.zip
+
+            if ($null -ne $Config.core_consumption_inputs) {
+                $outputFile = Get-Item -LiteralPath (Join-Path (Get-Location).Path "$artifact.zip")
+                if ($Config.php_version -eq 'master') {
+                    $phpSeries = 'master'
+                } elseif ($Config.php_version -match '^(\d+\.\d+)') {
+                    $phpSeries = $Matches[1]
+                } else {
+                    throw "Cannot derive PHP series from '$($Config.php_version)'."
+                }
+                $producer = $null
+                $producerValues = @(
+                    $env:GITHUB_REPOSITORY,
+                    $env:GITHUB_SHA,
+                    $env:GITHUB_RUN_ID,
+                    $env:GITHUB_RUN_ATTEMPT
+                )
+                if ($producerValues -notcontains $null -and $producerValues -notcontains '') {
+                    $producer = [ordered]@{
+                        repository = $env:GITHUB_REPOSITORY
+                        commit = $env:GITHUB_SHA
+                        run_id = [long]$env:GITHUB_RUN_ID
+                        run_attempt = [long]$env:GITHUB_RUN_ATTEMPT
+                    }
+                }
+                $consumptionReceipt = [ordered]@{
+                    schema = 'servbay.php-extension-consumed-core.v1'
+                    extension = [ordered]@{
+                        name = $Config.name
+                        package_name = $Config.package_name
+                        ref = $Config.ref
+                        requested_ref = $Config.requested_ref
+                    }
+                    request = [ordered]@{
+                        php_version = $phpSeries
+                        arch = $Config.arch
+                        arch_canonical = if ($Config.arch -eq 'x64') { 'x86_64' } else { $Config.arch }
+                        ts = $Config.ts
+                        vs_version = $Config.vs_version
+                        vs_toolset = $Config.vs_toolset
+                    }
+                    inputs = [ordered]@{
+                        runtime = $Config.core_consumption_inputs.runtime
+                        devel = $Config.core_consumption_inputs.devel
+                    }
+                    output = [ordered]@{
+                        filename = $outputFile.Name
+                        bytes = [long]$outputFile.Length
+                        sha256 = (Get-FileHash -LiteralPath $outputFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    }
+                    producer = $producer
+                }
+                $receiptPath = Join-Path (Get-Location).Path 'consumed-core.json'
+                $temporaryReceipt = $receiptPath + '.tmp'
+                $utf8 = New-Object System.Text.UTF8Encoding($false)
+                [IO.File]::WriteAllText($temporaryReceipt, ($consumptionReceipt | ConvertTo-Json -Depth 10), $utf8)
+                Move-Item -LiteralPath $temporaryReceipt -Destination $receiptPath
+            }
 
             Set-Location $currentDirectory
             New-Item -Path $currentDirectory\artifacts\logs -ItemType Directory -Force | Out-Null
