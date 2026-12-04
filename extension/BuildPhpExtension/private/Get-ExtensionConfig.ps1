@@ -235,7 +235,7 @@ Function Get-ExtensionConfig {
                 }
             }
 
-            $config.build_directory = if ($Arch -eq "x64") { "x64\" } else { "" }
+            $config.build_directory = if ($Arch -in @("x64", "arm64")) { "$Arch\" } else { "" }
             $config.build_directory += "Release"
             if ($Ts -eq "ts") { $config.build_directory += "_TS" }
             Set-GAGroup start

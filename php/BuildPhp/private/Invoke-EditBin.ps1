@@ -17,7 +17,7 @@ function Invoke-EditBin {
         [Parameter(Mandatory=$true, Position=1, HelpMessage='Stack reserve size in bytes')]
         [int] $StackSize,
         [Parameter(Mandatory=$true, Position=2, HelpMessage='Architecture')]
-        [ValidateSet('x64','x86')]
+        [ValidateSet('x64','x86','arm64')]
         [string] $Arch
     )
 
@@ -26,10 +26,17 @@ function Invoke-EditBin {
             throw "Target executable not found: $Exe"
         }
 
-        $pattern = "C:\\Program Files\\Microsoft Visual Studio\\2022\\*\\VC\\Tools\\MSVC\\*\\bin\\Hostx64\\$Arch\\editbin.exe"
+        $hostDir = if ($Arch -eq 'arm64') { 'Hostarm64' } else { 'Hostx64' }
+        $pattern = "C:\\Program Files\\Microsoft Visual Studio\\2022\\*\\VC\\Tools\\MSVC\\*\\bin\\$hostDir\\$Arch\\editbin.exe"
         $editbin = Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue |
                    Sort-Object { Split-Path $_.DirectoryName -Leaf } -Descending |
                    Select-Object -First 1
+        if (-not $editbin -and $Arch -eq 'arm64') {
+            $fallback = "C:\\Program Files\\Microsoft Visual Studio\\2022\\*\\VC\\Tools\\MSVC\\*\\bin\\Hostx64\\arm64\\editbin.exe"
+            $editbin = Get-ChildItem -Path $fallback -File -ErrorAction SilentlyContinue |
+                       Sort-Object { Split-Path $_.DirectoryName -Leaf } -Descending |
+                       Select-Object -First 1
+        }
 
         if (-not $editbin) {
             throw "editbin.exe not found under VS2022 paths."
