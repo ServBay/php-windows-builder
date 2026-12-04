@@ -1,4 +1,10 @@
-(Get-Content config.w32) | ForEach-Object { $_ -replace '/sdl', '' } | Set-Content config.w32
+﻿(Get-Content config.w32) | ForEach-Object {
+    $line = $_ -replace '/sdl', ''
+    if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:ARCH -eq 'arm64') {
+        $line = $line -replace '/CETCOMPAT', ''
+    }
+    $line
+} | Set-Content config.w32
 
 # Check if PHP version is 8.5 or higher
 $phpVersion = $env:PHP_VERSION_FOR_PATCHES

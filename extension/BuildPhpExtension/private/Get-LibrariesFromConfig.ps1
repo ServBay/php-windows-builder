@@ -42,8 +42,9 @@ Function Get-LibrariesFromConfig {
             foreach ($vsVersion in $VsVersions) {
                 foreach ($vsVersionData in $JsonData.PSObject.Properties) {
                     if($vsVersionData.Name -eq $VsVersion) {
+                        $lookupArch = if ($vsVersionData.Value.PSObject.Properties.Name -contains $Arch) { $Arch } else { "x64" }
                         foreach ($archData in $vsVersionData.Value.PSObject.Properties) {
-                            if($archData.Name -eq $Arch) {
+                            if($archData.Name -eq $lookupArch) {
                                 foreach ($libs in $archData.Value.PSObject.Properties) {
                                     if ($libs.Value -match ($MatchString.Replace('*', '.*'))) {
                                         $libs.Name -Match '^(.+?)-\d' | Out-Null
