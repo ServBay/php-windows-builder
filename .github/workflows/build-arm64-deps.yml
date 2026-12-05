@@ -1,0 +1,119 @@
+name: Build Windows ARM64 PECL C Dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm64-deps:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - name: Setup MSVC ARM64 developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          if (-not $vsPath) { throw "MSVC ARM64 toolset not found" }
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvarsall.bat"
+          cmd /c "`"$vcvars`" arm64 && set" | ForEach-Object {
+            if ($_ -match "^([^=]+)=(.*)$") {
+              [System.Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], "Process")
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          cl.exe 2>&1 | Select-Object -First 2
+
+      - name: Build libyaml 0.2.5 (arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir work\libyaml, out -Force | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yaml/libyaml/archive/refs/tags/0.2.5.tar.gz" -OutFile work\libyaml.tar.gz
+          tar -xzf work\libyaml.tar.gz -C work\libyaml --strip-components=1
+          cmake -S work\libyaml -B work\libyaml\_b -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
+            -DCMAKE_INSTALL_PREFIX="$PWD\stage\libyaml"
+          cmake --build work\libyaml\_b --parallel
+          cmake --install work\libyaml\_b
+          if (-not (Test-Path stage\libyaml\lib\yaml.lib)) {
+            $found = Get-ChildItem stage\libyaml\lib -Filter "*yaml*.lib" | Select-Object -First 1
+            if ($found) { Copy-Item $found.FullName stage\libyaml\lib\yaml.lib }
+          }
+          Copy-Item work\libyaml\License stage\libyaml\License -Force
+          Compress-Archive -Path stage\libyaml\* -DestinationPath out\libyaml-arm64.zip -Force
+          Get-ChildItem stage\libyaml -Recurse
+
+      - name: Build libmemcached 1.1.4 (arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir work\libmemcached, stage\libmemcached -Force | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/awesomized/libmemcached/archive/refs/tags/1.1.4.tar.gz" -OutFile work\libmemcached.tar.gz
+          tar -xzf work\libmemcached.tar.gz -C work\libmemcached --strip-components=1
+          cmake -S work\libmemcached -B work\libmemcached\_b -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=ON `
+            -DENABLE_SASL=OFF `
+            -DENABLE_DTRACE=OFF `
+            -DBUILD_TESTING=OFF `
+            -DBUILD_DOCS=OFF `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
+            -DCMAKE_INSTALL_PREFIX="$PWD\stage\libmemcached"
+          cmake --build work\libmemcached\_b --parallel
+          cmake --install work\libmemcached\_b
+          if (-not (Test-Path stage\libmemcached\lib\libmemcached.lib)) {
+            $f = Get-ChildItem stage\libmemcached\lib -Filter "*memcached*.lib" | Where-Object { $_.Name -notmatch "util|protocol" } | Select-Object -First 1
+            if ($f) { Copy-Item $f.FullName stage\libmemcached\lib\libmemcached.lib }
+          }
+          Compress-Archive -Path stage\libmemcached\* -DestinationPath out\libmemcached-arm64.zip -Force
+          Get-ChildItem stage\libmemcached\lib, stage\libmemcached\bin -ErrorAction SilentlyContinue
+
+      - name: Repack official ImageMagick 7.1.2-36 Q16 ARM64 SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imVer = "7.1.2-36"
+          $imExe = "$PWD\work\ImageMagick-$imVer-Q16-arm64-dll.exe"
+          Invoke-WebRequest -Uri "https://github.com/ImageMagick/ImageMagick/releases/download/$imVer/ImageMagick-$imVer-Q16-arm64-dll.exe" -OutFile $imExe
+          $imDir = "C:\im-sdk"
+          Start-Process -FilePath $imExe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$imDir","/TASKS=install_devel" -Wait
+          Write-Host "=== Installed C:\im-sdk contents ==="
+          Get-ChildItem $imDir
+          if (-not (Test-Path "$imDir\include\MagickWand\MagickWand.h")) {
+            Write-Host "Checking alternative installer tasks/components..."
+            Remove-Item $imDir -Recurse -Force -ErrorAction SilentlyContinue
+            Start-Process -FilePath $imExe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$imDir","/MERGETASKS=install_devel" -Wait
+            Get-ChildItem $imDir
+          }
+          mkdir stage\imagemagick\bin, stage\imagemagick\include\imagemagick, stage\imagemagick\lib\imagemagick -Force | Out-Null
+          Copy-Item "$imDir\*.dll" stage\imagemagick\bin\ -Force
+          Copy-Item "$imDir\*.xml" stage\imagemagick\bin\ -Force -ErrorAction SilentlyContinue
+          if (Test-Path "$imDir\modules") {
+            Copy-Item "$imDir\modules\coders\*.dll" stage\imagemagick\bin\ -Force -ErrorAction SilentlyContinue
+            Copy-Item "$imDir\modules\filters\*.dll" stage\imagemagick\bin\ -Force -ErrorAction SilentlyContinue
+          }
+          Copy-Item "$imDir\include\*" stage\imagemagick\include\imagemagick\ -Recurse -Force
+          Copy-Item "$imDir\lib\*.lib" stage\imagemagick\lib\imagemagick\ -Force
+          Copy-Item "$imDir\lib\*.lib" stage\imagemagick\lib\ -Force
+          if (-not (Test-Path stage\imagemagick\include\imagemagick\MagickWand\MagickWand.h)) { throw "MagickWand.h missing!" }
+          if (-not (Test-Path stage\imagemagick\lib\imagemagick\CORE_RL_MagickWand_.lib)) { throw "CORE_RL_MagickWand_.lib missing!" }
+          Compress-Archive -Path stage\imagemagick\* -DestinationPath out\imagemagick-arm64.zip -Force
+          Get-ChildItem out\
+
+      - name: Publish arm64-deps GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release view arm64-deps 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create arm64-deps out\*.zip --title "Windows ARM64 PECL C Dependencies" --notes "Native MSVC ARM64 SDK archives for libyaml 0.2.5, libmemcached 1.1.4, and ImageMagick 7.1.2-36 Q16."
+          } else {
+            gh release upload arm64-deps out\*.zip --clobber
+          }
