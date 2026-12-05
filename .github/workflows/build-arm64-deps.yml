@@ -18,7 +18,7 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
           if (-not $vsPath) { throw "MSVC ARM64 toolset not found" }
           $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvarsall.bat"
-          cmd /c "`"$vcvars`" arm64 && set" | ForEach-Object {
+          cmd /c "`"$vcvars`" arm64 -vcvars_ver=14.44 && set" | ForEach-Object {
             if ($_ -match "^([^=]+)=(.*)$") {
               [System.Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], "Process")
               "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -35,7 +35,7 @@ jobs:
           tar -xzf work\libyaml.tar.gz -C work\libyaml --strip-components=1
           cmake -S work\libyaml -B work\libyaml\_b -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
             -DBUILD_SHARED_LIBS=OFF `
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
             -DCMAKE_INSTALL_PREFIX="$PWD\stage\libyaml"
@@ -58,7 +58,7 @@ jobs:
           tar -xzf work\libmemcached.tar.gz -C work\libmemcached --strip-components=1
           cmake -S work\libmemcached -B work\libmemcached\_b -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
             -DBUILD_SHARED_LIBS=ON `
             -DENABLE_SASL=OFF `
             -DENABLE_DTRACE=OFF `
