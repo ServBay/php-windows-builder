@@ -197,9 +197,19 @@ Function Get-ExtensionConfig {
                 if($thirdPartyLibraries.Contains($_)) {
                     $config.extension_libraries += $_
                 } elseif($null -ne $_ -and -not([string]::IsNullOrWhiteSpace($_))) {
-                    if ($phpSeries.Content.ToLower().Contains($_) -and -not($config.php_libraries.Contains($_))) {
+                    $lowerLib = $_.ToLower()
+                    if ($Arch -eq 'arm64' -and $lowerLib -in @('imagemagick', 'libmemcached', 'libyaml')) {
+                        $armZip = "$lowerLib-arm64.zip"
+                        if (-not($config.extension_libraries.Contains($armZip))) {
+                            $config.extension_libraries += $armZip
+                        }
+                    } elseif ($Arch -eq 'arm64' -and $lowerLib -eq 'c-client') {
+                        if (-not($config.php_libraries.Contains($_))) {
+                            $config.php_libraries += $_
+                        }
+                    } elseif ($phpSeries.Content.ToLower().Contains($_) -and -not($config.php_libraries.Contains($_))) {
                         $config.php_libraries += $_
-                    } elseif (($extensionSeries.Content + $extensionArchivesSeries.Content).ToLower().Contains($_.ToLower()) -and -not($config.extension_libraries.Contains($_))) {
+                    } elseif (($extensionSeries.Content + $extensionArchivesSeries.Content).ToLower().Contains($lowerLib) -and -not($config.extension_libraries.Contains($_))) {
                         $lib = Get-PeclLibraryZip -Library $_ -PhpVersion $PhpVersion -VsVersion $VsVersion -Arch $Arch -ExtensionSeries $extensionSeries
                         if($null -ne $lib) {
                             $config.extension_libraries += $lib
