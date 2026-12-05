@@ -59,6 +59,15 @@ function Get-PhpBuild {
                 Get-ChildItem -Path $PhpBuildPath | ForEach-Object { Write-Host "  - $($_.Name)" }
 
                 $localZipFile = Join-Path $PhpBuildPath $binZipFile
+                if (-not (Test-Path $localZipFile) -and $phpSemver -ne 'master') {
+                    $fallbackPattern = '^php-(?!(?:devel-pack|debug-pack|test-pack)-)[^/]+?-' + [regex]::Escape($tsPart) + '-vs\d+-' + [regex]::Escape($Config.arch) + '\.zip$'
+                    $fallbackCandidates = @(Get-ChildItem -LiteralPath $PhpBuildPath -File | Where-Object { $_.Name -match $fallbackPattern })
+                    if ($fallbackCandidates.Count -eq 1) {
+                        $localZipFile = $fallbackCandidates[0].FullName
+                        $binZipFile = $fallbackCandidates[0].Name
+                        Write-Host "Matched local PHP build with alternate VS tag: $binZipFile"
+                    }
+                }
                 if ($phpSemver -eq 'master') {
                     $masterPattern = '^php-(?!(?:devel-pack|debug-pack|test-pack)-)[^/]+?-(?<thread>nts-)?Win32-' + [regex]::Escape($Config.vs_version) + '-' + [regex]::Escape($Config.arch) + '\.zip$'
                     $masterCandidates = @(Get-ChildItem -LiteralPath $PhpBuildPath -File | Where-Object {
