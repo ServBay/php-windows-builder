@@ -44,11 +44,36 @@ Function Add-PhpDependencies {
                         }
                     }
                 }
-                if ($matchesFound.Count -eq 0) {
+                $downloadUrl = $null
+                if ($matchesFound.Count -gt 0) {
+                    $file = $matchesFound.Matches[0].Value.Trim()
+                    $downloadUrl = "$phpBaseUrl/$($Config.vs_version)/$($Config.arch)/$file"
+                } elseif ($Config.arch -eq 'arm64') {
+                    foreach ($fallbackVs in @('vs16', 'vs17')) {
+                        if ($fallbackVs -eq $Config.vs_version) { continue }
+                        try {
+                            $fbIndex = Get-File -Url "$phpBaseUrl/$fallbackVs/arm64"
+                            foreach ($fHref in $fbIndex.Links.Href) {
+                                if ($fHref -match "^$library") {
+                                    $file = $fHref.Trim()
+                                    $downloadUrl = "$phpBaseUrl/$fallbackVs/arm64/$file"
+                                    break
+                                }
+                            }
+                            if ($downloadUrl) { break }
+                        } catch { }
+                    }
+                    if (-not $downloadUrl) {
+                        # Fallback to ServBay-hosted native ARM64 dep zips
+                        $sbUrl = "https://github.com/ServBay/php-windows-builder/releases/download/arm64-deps/$library-arm64.zip"
+                        $file = "$library-arm64.zip"
+                        $downloadUrl = $sbUrl
+                    }
+                }
+                if (-not $downloadUrl) {
                     throw "Failed to find $library"
                 }
-                $file = $matchesFound.Matches[0].Value.Trim()
-                Get-File -Url "$phpBaseUrl/$($Config.vs_version)/$($Config.arch)/$file" -OutFile $library
+                Get-File -Url $downloadUrl -OutFile $library
                 Expand-Archive $library "../deps" -Force
                 Add-BuildLog tick "$library" "Added $($file -replace '\.zip$')"
             } catch {

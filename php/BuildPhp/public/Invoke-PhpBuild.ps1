@@ -100,11 +100,51 @@ function Invoke-PhpBuild {
             $confutilsPath = "win32\build\confutils.js"
             if (Test-Path $confutilsPath) {
                 $cuText = [System.IO.File]::ReadAllText((Resolve-Path $confutilsPath))
+                $cuChanged = $false
                 if ($cuText.Contains('if (version.match(/x64/))') -and -not $cuText.Contains('ARM64')) {
                     $cuText = $cuText.Replace('if (version.match(/x64/))', 'if (version.match(/x64|ARM64/i))')
-                    [System.IO.File]::WriteAllText((Resolve-Path $confutilsPath), $cuText)
+                    $cuChanged = $true
                     Write-Host "Patched win32/build/confutils.js to recognize ARM64 as 64-bit"
                 }
+                if (-not $cuText.Contains("TARGET_ARCH == 'arm64'") -and $cuText.Contains('if ("no" == PHP_NATIVE_INTRINSICS || "yes" == PHP_NATIVE_INTRINSICS)')) {
+                    $cuText = $cuText.Replace(
+                        'if ("no" == PHP_NATIVE_INTRINSICS || "yes" == PHP_NATIVE_INTRINSICS)',
+                        'configure_subst.Add("PHP_SIMD_SCALE", "NEON"); return; if ("no" == PHP_NATIVE_INTRINSICS || "yes" == PHP_NATIVE_INTRINSICS)'
+                    )
+                    $cuChanged = $true
+                    Write-Host "Patched win32/build/confutils.js to skip x86 SSE2 intrinsics on ARM64"
+                }
+                if ($cuChanged) {
+                    [System.IO.File]::WriteAllText((Resolve-Path $confutilsPath), $cuText)
+                }
+            }
+            # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
+            if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
+                $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
+                Copy-Item (Join-Path $fiberResDir "jump_arm64_aapcs_pe_armasm.asm") "Zend\asm\" -Force
+                Copy-Item (Join-Path $fiberResDir "make_arm64_aapcs_pe_armasm.asm") "Zend\asm\" -Force
+                $cfgPath = "win32\build\config.w32"
+                if (Test-Path $cfgPath) {
+                    $cfgText = [System.IO.File]::ReadAllText((Resolve-Path $cfgPath))
+                    $cfgText = $cfgText.Replace("var FIBER_ASSEMBLER = X64 ? PATH_PROG('ML64') : PATH_PROG('ML');", "var FIBER_ASSEMBLER = PATH_PROG('armasm64');")
+                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj');")
+                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj');")
+                    [System.IO.File]::WriteAllText((Resolve-Path $cfgPath), $cfgText)
+                }
+                $fragPath = "win32\build\Makefile.frag.w32"
+                if (Test-Path $fragPath) {
+                    $armFrag = @"
+`$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj: Zendsm\jump_arm64_aapcs_pe_armasm.asm
+`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj Zendsm\jump_arm64_aapcs_pe_armasm.asm
+
+`$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj: Zendsm\make_arm64_aapcs_pe_armasm.asm
+`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj Zendsm\make_arm64_aapcs_pe_armasm.asm
+
+`$(BUILD_DIR)\`$(PHPDLL): `$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj `$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj
+"@
+                    [System.IO.File]::WriteAllText((Resolve-Path $fragPath), $armFrag)
+                }
+                Write-Host "Backported ARM64 armasm64 fiber assembly for PHP 8.1"
             }
         }
 

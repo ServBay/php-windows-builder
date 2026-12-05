@@ -32,7 +32,17 @@ Function Add-ExtensionDependencies {
                     }
                     Default {
                         $url = "https://downloads.php.net/~windows/pecl/deps/$_"
-                        Get-File -Url $url -OutFile $_
+                        try {
+                            Get-File -Url $url -OutFile $_
+                        } catch {
+                            if ($Config.arch -eq 'arm64') {
+                                $sbUrl = "https://github.com/ServBay/php-windows-builder/releases/download/arm64-deps/$library-arm64.zip"
+                                Write-Host "Upstream $url unavailable on arm64; falling back to $sbUrl"
+                                Get-File -Url $sbUrl -OutFile $_
+                            } else {
+                                throw
+                            }
+                        }
                         Expand-Archive -Path $_ -DestinationPath "..\deps" -Force
                         if(Test-Path "..\deps\LICENSE") {
                             Rename-Item -Path "..\deps\LICENSE" -NewName "LICENSE.$library"
