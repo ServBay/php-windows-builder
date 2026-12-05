@@ -80,20 +80,16 @@ function Invoke-PhpBuild {
         # Matched on the upstream x.y.z, so mainstream versions build unmodified.
         Invoke-PhpSecurityPatch -PhpVersion $PhpVersion
 
-        # PHP 8.5+ libbcmath xsse.h uses GCC inline asm ("dsb sy"/"dsb ld"/"yield")
-        # under _M_ARM64 without guarding _MSC_VER. Patch to MSVC ARM64 intrinsics.
+        # PHP 8.5+ libbcmath xsse.h uses GCC vector compound literals and inline asm
+        # under _M_ARM64 which MSVC ARM64 does not support; disable NEON SIMD under
+        # _MSC_VER so libbcmath uses its portable scalar C fallback cleanly.
         $xssePath = "ext\bcmath\libbcmath\src\xsse.h"
         if ($Arch -eq 'arm64' -and (Test-Path $xssePath)) {
             $xsseText = [System.IO.File]::ReadAllText((Resolve-Path $xssePath))
-            if ($xsseText.Contains('__asm__ __volatile__("dsb sy"')) {
-                if (-not $xsseText.Contains('#include <intrin.h>')) {
-                    $xsseText = $xsseText.Replace('#include <arm_neon.h>', "#include <arm_neon.h>`n#ifdef _MSC_VER`n#include <intrin.h>`n#endif")
-                }
-                $xsseText = $xsseText.Replace('__asm__ __volatile__("dsb sy" ::: "memory");', "#ifdef _MSC_VER`n`t__dsb(_ARM64_BARRIER_SY);`n#else`n`t__asm__ __volatile__(`"dsb sy`" ::: `"memory`");`n#endif")
-                $xsseText = $xsseText.Replace('__asm__ __volatile__("dsb ld" ::: "memory");', "#ifdef _MSC_VER`n`t__dsb(_ARM64_BARRIER_LD);`n#else`n`t__asm__ __volatile__(`"dsb ld`" ::: `"memory`");`n#endif")
-                $xsseText = $xsseText.Replace('__asm__ __volatile__("yield");', "#ifdef _MSC_VER`n`t__yield();`n#else`n`t__asm__ __volatile__(`"yield`");`n#endif")
+            if ($xsseText.Contains('defined(__aarch64__) || defined(_M_ARM64)')) {
+                $xsseText = $xsseText.Replace('defined(__aarch64__) || defined(_M_ARM64)', 'defined(__aarch64__) || (defined(_M_ARM64) && !defined(_MSC_VER))')
                 [System.IO.File]::WriteAllText((Resolve-Path $xssePath), $xsseText)
-                Write-Host "Patched ext/bcmath/libbcmath/src/xsse.h for MSVC ARM64 intrinsics"
+                Write-Host "Patched ext/bcmath/libbcmath/src/xsse.h to use scalar C fallback on MSVC ARM64"
             }
         }
 

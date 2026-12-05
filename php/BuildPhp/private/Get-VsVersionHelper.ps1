@@ -14,7 +14,9 @@ function Get-VsVersionHelper {
         [ValidateLength(1, [int]::MaxValue)]
         [string] $VsVersion,
         [Parameter(Mandatory = $true, Position=1, HelpMessage='Visual Studio Configuration')]
-        [PSCustomObject] $VsConfig
+        [PSCustomObject] $VsConfig,
+        [Parameter(Mandatory = $false, Position=2, HelpMessage='Target Architecture')]
+        [string] $Arch = ''
     )
     begin {
     }
@@ -33,7 +35,11 @@ function Get-VsVersionHelper {
             $majorVersionCheck = [int]$requiredVs.major -eq [int]$toolsetMajorVersion
             $minorLowerBoundCheck = [int]$toolsetMinorVersion -ge [int]$requiredVs.minorMin
             $minorUpperBoundCheck = ($null -eq $requiredVs.minorMax) -or ([int]$toolsetMinorVersion -le [int]$requiredVs.minorMax)
-            if ($majorVersionCheck -and $minorLowerBoundCheck -and $minorUpperBoundCheck) {
+            $archCompilerOk = $true
+            if ($Arch -eq 'arm64') {
+                $archCompilerOk = (Test-Path (Join-Path $toolset.FullName 'bin\Hostarm64\arm64\cl.exe')) -or (Test-Path (Join-Path $toolset.FullName 'bin\Hostx64\arm64\cl.exe'))
+            }
+            if ($majorVersionCheck -and $minorLowerBoundCheck -and $minorUpperBoundCheck -and $archCompilerOk) {
                 if($null -eq $minor -or [int]$toolsetMinorVersion -gt [int]$minor) {
                     $selectedToolset = $toolset.Name.Trim()
                     $minor = $toolsetMinorVersion

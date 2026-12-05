@@ -30,21 +30,21 @@ function Get-VsVersion {
         }
         $selectedToolset = $null
         try {
-            $selectedToolset = Get-VsVersionHelper -VsVersion $VsVersion -VsConfig $VsConfig
+            $selectedToolset = Get-VsVersionHelper -VsVersion $VsVersion -VsConfig $VsConfig -Arch $Arch
         } catch {
             if ($Arch -eq 'arm64') {
                 # windows-11-arm ships VS 2022 (vs17) / VS 2026 (vs18) ARM64 tools which are
                 # ABI-compatible with vs16 (v14x) and cannot install legacy x64 vs_enterprise.exe.
                 foreach ($fallbackVs in @('vs17', 'vs18')) {
                     try {
-                        $selectedToolset = Get-VsVersionHelper -VsVersion $fallbackVs -VsConfig $VsConfig
+                        $selectedToolset = Get-VsVersionHelper -VsVersion $fallbackVs -VsConfig $VsConfig -Arch $Arch
                         if ($selectedToolset) { break }
                     } catch {}
                 }
             }
             if (-not $selectedToolset) {
                 Add-Vs -VsVersion $VsVersion -VsConfig $VsConfig
-                $selectedToolset = Get-VsVersionHelper -VsVersion $VsVersion -VsConfig $VsConfig
+                $selectedToolset = Get-VsVersionHelper -VsVersion $VsVersion -VsConfig $VsConfig -Arch $Arch
             }
         }
         return [PSCustomObject]@{
