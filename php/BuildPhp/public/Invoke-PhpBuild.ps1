@@ -230,6 +230,15 @@ function Invoke-PhpBuild {
                     Write-Host "Patched Zend/zend_portability.h to disable x86 SIMD resolvers on ARM64"
                 }
             }
+            $cpuPath = "Zend\zend_cpuinfo.c"
+            if (Test-Path $cpuPath) {
+                $cpuText = [System.IO.File]::ReadAllText((Resolve-Path $cpuPath))
+                if ($cpuText.Contains('defined(ZEND_WIN32) && !defined(__clang__)') -and -not $cpuText.Contains('_M_ARM64')) {
+                    $cpuText = $cpuText.Replace('defined(ZEND_WIN32) && !defined(__clang__)', 'defined(ZEND_WIN32) && !defined(__clang__) && !defined(_M_ARM64)')
+                    [System.IO.File]::WriteAllText((Resolve-Path $cpuPath), $cpuText)
+                    Write-Host "Patched Zend/zend_cpuinfo.c to skip x86 __cpuidex on ARM64"
+                }
+            }
             $crcX86 = "ext\standard\crc32_x86.c"
             if (Test-Path $crcX86) {
                 $crcText = [System.IO.File]::ReadAllText((Resolve-Path $crcX86))
