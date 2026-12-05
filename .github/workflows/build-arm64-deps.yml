@@ -53,6 +53,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          choco install -y winflexbison3 --no-progress
+          $bison = (Get-Command win_bison.exe, bison.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          $flex = (Get-Command win_flex.exe, flex.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $bison) { $bison = (Get-ChildItem C:\ProgramData\chocolatey\lib\winflexbison3 -Recurse -Filter "win_bison.exe" | Select-Object -First 1).FullName }
+          if (-not $flex) { $flex = (Get-ChildItem C:\ProgramData\chocolatey\lib\winflexbison3 -Recurse -Filter "win_flex.exe" | Select-Object -First 1).FullName }
+          Write-Host "Using FLEX=$flex BISON=$bison"
           mkdir work\libmemcached, stage\libmemcached -Force | Out-Null
           Invoke-WebRequest -Uri "https://github.com/awesomized/libmemcached/archive/refs/tags/1.1.4.tar.gz" -OutFile work\libmemcached.tar.gz
           tar -xzf work\libmemcached.tar.gz -C work\libmemcached --strip-components=1
@@ -61,6 +67,8 @@ jobs:
             "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
             -DBUILD_SHARED_LIBS=ON `
             -DENABLE_SASL=OFF `
+            "-DFLEX_EXECUTABLE=$flex" `
+            "-DBISON_EXECUTABLE=$bison" `
             -DENABLE_DTRACE=OFF `
             -DBUILD_TESTING=OFF `
             -DBUILD_DOCS=OFF `
