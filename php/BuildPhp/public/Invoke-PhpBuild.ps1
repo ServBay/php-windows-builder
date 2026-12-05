@@ -127,8 +127,8 @@ function Invoke-PhpBuild {
                 if (Test-Path $cfgPath) {
                     $cfgText = [System.IO.File]::ReadAllText((Resolve-Path $cfgPath))
                     $cfgText = $cfgText.Replace("var FIBER_ASSEMBLER = X64 ? PATH_PROG('ML64') : PATH_PROG('ML');", "var FIBER_ASSEMBLER = PATH_PROG('armasm64');")
-                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj');")
-                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj');")
+                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj');")
+                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj');")
                     [System.IO.File]::WriteAllText((Resolve-Path $cfgPath), $cfgText)
                 }
                 $fragPath = "win32\build\Makefile.frag.w32"
