@@ -274,7 +274,7 @@ function Invoke-PhpBuild {
         # The runner reads this to decide which extra libs to request.
         $featureMinor = [int](($PhpVersion -split '\.')[1])
         $featureMajor = [int](($PhpVersion -split '\.')[0])
-        $env:PHP_BUILD_NEEDS_BROTLI = if ($featureMajor -gt 8 -or ($featureMajor -eq 8 -and $featureMinor -ge 2)) { "1" } else { "0" }
+        $env:PHP_BUILD_NEEDS_BROTLI = if ($Arch -eq "arm64" -or $featureMajor -gt 8 -or ($featureMajor -eq 8 -and $featureMinor -ge 2)) { "1" } else { "0" }
 
         New-Item "..\obj" -ItemType "directory" > $null 2>&1
         Copy-Item "..\config.$Ts.bat"

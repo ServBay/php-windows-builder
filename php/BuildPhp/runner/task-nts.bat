@@ -1,5 +1,5 @@
 if "%PHP_BUILD_NEEDS_BROTLI%"=="1" (
-    set LDFLAGS="/d2:-AllowCompatibleILVersions" brotlidec.lib brotlicommon.lib libzstd_a.lib 2>&1
+    set LDFLAGS="/d2:-AllowCompatibleILVersions" brotlidec.lib brotlicommon.lib libzstd_a.lib liblzma_a.lib 2>&1
 ) else (
     set LDFLAGS="/d2:-AllowCompatibleILVersions"
 )
