@@ -17,9 +17,10 @@ Function Add-ExtensionDependencies {
             Add-StepLog "Adding libraries (third-party)"
         }
         $Config.extension_libraries | ForEach-Object {
-            $library = $_.split('-')[0]
+            $zipName = $_
+            $library = $zipName.split('-')[0]
             try {
-                switch ($_)
+                switch ($zipName)
                 {
                     boost {
                         Add-Boost
@@ -31,19 +32,25 @@ Function Add-ExtensionDependencies {
                         Add-OdbcCli -Config $Config
                     }
                     Default {
-                        $url = "https://downloads.php.net/~windows/pecl/deps/$_"
-                        try {
-                            Get-File -Url $url -OutFile $_
-                        } catch {
-                            if ($Config.arch -eq 'arm64') {
-                                $sbUrl = "https://github.com/ServBay/php-windows-builder/releases/download/arm64-deps/$library-arm64.zip"
-                                Write-Host "Upstream $url unavailable on arm64; falling back to $sbUrl"
-                                Get-File -Url $sbUrl -OutFile $_
-                            } else {
-                                throw
+                        if ($Config.arch -eq 'arm64' -and $zipName -like '*-arm64.zip') {
+                            $sbUrl = "https://github.com/ServBay/php-windows-builder/releases/download/arm64-deps/$zipName"
+                            Write-Host "Downloading ServBay ARM64 dependency from $sbUrl"
+                            Get-File -Url $sbUrl -OutFile $zipName
+                        } else {
+                            $url = "https://downloads.php.net/~windows/pecl/deps/$zipName"
+                            try {
+                                Get-File -Url $url -OutFile $zipName
+                            } catch {
+                                if ($Config.arch -eq 'arm64') {
+                                    $sbUrl = "https://github.com/ServBay/php-windows-builder/releases/download/arm64-deps/$library-arm64.zip"
+                                    Write-Host "Upstream $url unavailable on arm64; falling back to $sbUrl"
+                                    Get-File -Url $sbUrl -OutFile $zipName
+                                } else {
+                                    throw
+                                }
                             }
                         }
-                        Expand-Archive -Path $_ -DestinationPath "..\deps" -Force
+                        Expand-Archive -Path $zipName -DestinationPath "..\deps" -Force
                         if(Test-Path "..\deps\LICENSE") {
                             Rename-Item -Path "..\deps\LICENSE" -NewName "LICENSE.$library"
                         }
@@ -53,7 +60,7 @@ Function Add-ExtensionDependencies {
                         }
                     }
                 }
-                Add-BuildLog tick "$library" "Added $($_ -replace '\.zip$')"
+                Add-BuildLog tick "$library" "Added $($zipName -replace '\.zip$')"
             } catch {
                 Add-BuildLog cross "$library" "Failed to download $library"
                 throw
