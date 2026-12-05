@@ -1,7 +1,7 @@
 if "%PHP_BUILD_NEEDS_BROTLI%"=="1" (
     set LDFLAGS="/d2:-AllowCompatibleILVersions" brotlidec.lib brotlicommon.lib libzstd_a.lib 2>&1
 ) else (
-    set LDFLAGS=
+    set LDFLAGS="/d2:-AllowCompatibleILVersions"
 )
 call phpsdk_deps.bat -s staging -u 2>&1
 if errorlevel 1 exit 1

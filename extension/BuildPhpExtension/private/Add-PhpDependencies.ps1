@@ -24,6 +24,11 @@ Function Add-PhpDependencies {
         if ($Config.php_version -match '^(\d+\.\d+)') {
             $phpMajorMinor = $matches[1]
         }
+        if ($Config.arch -eq 'arm64' -and $phpMajorMinor -match '^(\d+)\.(\d+)$') {
+            if ([int]$Matches[1] -lt 8 -or ([int]$Matches[1] -eq 8 -and [int]$Matches[2] -lt 2)) {
+                $phpMajorMinor = '8.2'
+            }
+        }
         Write-Host "Using PHP series version: $phpMajorMinor (from $($Config.php_version))"
 
         $phpSeries = Get-File -Url "$phpBaseUrl/series/packages-$phpMajorMinor-$($Config.vs_version)-$($Config.arch)-staging.txt"

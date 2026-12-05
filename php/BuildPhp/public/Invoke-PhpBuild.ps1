@@ -37,7 +37,7 @@ function Invoke-PhpBuild {
         # tag against master's SDK deps, since the tag's own branch has no published
         # deps yet); otherwise they come from the PHP version itself.
         $vsRef = if ($BuildBranch) { $BuildBranch } else { $PhpVersion }
-        $VsConfig = (Get-VsVersion -PhpVersion $vsRef)
+        $VsConfig = (Get-VsVersion -PhpVersion $vsRef -Arch $Arch)
         if($null -eq $VsConfig.vs) {
             throw "PHP version $vsRef is not supported."
         }
@@ -46,6 +46,13 @@ function Invoke-PhpBuild {
         # available branch (libsdk honors master via this env in guessCurrentBranchName).
         if ($BuildBranch) {
             $env:PHP_RMTOOLS_PHP_BUILD_BRANCH = $BuildBranch
+        } elseif ($Arch -eq 'arm64' -and $PhpVersion -match '^(\d+)\.(\d+)') {
+            $armMaj = [int]$Matches[1]
+            $armMin = [int]$Matches[2]
+            if ($armMaj -lt 8 -or ($armMaj -eq 8 -and $armMin -lt 2)) {
+                # Earliest upstream php-sdk/deps arm64 series is 8.2 (vs16/arm64).
+                $env:PHP_RMTOOLS_PHP_BUILD_BRANCH = '8.2'
+            }
         }
 
         $currentDirectory = (Get-Location).Path
@@ -72,6 +79,23 @@ function Invoke-PhpBuild {
         # Vendored security backports for releases upstream no longer patches.
         # Matched on the upstream x.y.z, so mainstream versions build unmodified.
         Invoke-PhpSecurityPatch -PhpVersion $PhpVersion
+
+        # PHP 8.5+ libbcmath xsse.h uses GCC inline asm ("dsb sy"/"dsb ld"/"yield")
+        # under _M_ARM64 without guarding _MSC_VER. Patch to MSVC ARM64 intrinsics.
+        $xssePath = "ext\bcmath\libbcmath\src\xsse.h"
+        if ($Arch -eq 'arm64' -and (Test-Path $xssePath)) {
+            $xsseText = [System.IO.File]::ReadAllText((Resolve-Path $xssePath))
+            if ($xsseText.Contains('__asm__ __volatile__("dsb sy"')) {
+                if (-not $xsseText.Contains('#include <intrin.h>')) {
+                    $xsseText = $xsseText.Replace('#include <arm_neon.h>', "#include <arm_neon.h>`n#ifdef _MSC_VER`n#include <intrin.h>`n#endif")
+                }
+                $xsseText = $xsseText.Replace('__asm__ __volatile__("dsb sy" ::: "memory");', "#ifdef _MSC_VER`n`t__dsb(_ARM64_BARRIER_SY);`n#else`n`t__asm__ __volatile__(`"dsb sy`" ::: `"memory`");`n#endif")
+                $xsseText = $xsseText.Replace('__asm__ __volatile__("dsb ld" ::: "memory");', "#ifdef _MSC_VER`n`t__dsb(_ARM64_BARRIER_LD);`n#else`n`t__asm__ __volatile__(`"dsb ld`" ::: `"memory`");`n#endif")
+                $xsseText = $xsseText.Replace('__asm__ __volatile__("yield");', "#ifdef _MSC_VER`n`t__yield();`n#else`n`t__asm__ __volatile__(`"yield`");`n#endif")
+                [System.IO.File]::WriteAllText((Resolve-Path $xssePath), $xsseText)
+                Write-Host "Patched ext/bcmath/libbcmath/src/xsse.h for MSVC ARM64 intrinsics"
+            }
+        }
 
         # PHP 8.6 removed XtOffsetOf from Zend/zend_portability.h; restore it (guarded)
         # so the compiled devel pack ships it and PECL extensions that include this
