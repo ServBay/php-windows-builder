@@ -218,6 +218,27 @@ function Invoke-PhpBuild {
                     Write-Host "Patched main/php_stdint.h to include <inttypes.h> on MSVC >=1900"
                 }
             }
+            # PHP <8.2 Zend/zend_portability.h enables x86 SSSE3/SSE4.2/AVX2/PCLMUL
+            # resolvers whenever defined(ZEND_WIN32), pulling <nmmintrin.h>/<immintrin.h> on ARM64.
+            $zpArm = "Zend\zend_portability.h"
+            if (Test-Path $zpArm) {
+                $zpText = [System.IO.File]::ReadAllText((Resolve-Path $zpArm))
+                if ($zpText.Contains('|| defined(ZEND_WIN32)')) {
+                    $zpText = $zpText.Replace('|| defined(ZEND_WIN32)', '|| (defined(ZEND_WIN32) && !defined(_M_ARM64))')
+                    $zpText = $zpText.Replace('defined(ZEND_WIN32) && !defined(ZEND_INTRIN', '(defined(ZEND_WIN32) && !defined(_M_ARM64)) && !defined(ZEND_INTRIN')
+                    [System.IO.File]::WriteAllText((Resolve-Path $zpArm), $zpText)
+                    Write-Host "Patched Zend/zend_portability.h to disable x86 SIMD resolvers on ARM64"
+                }
+            }
+            $crcX86 = "ext\standard\crc32_x86.c"
+            if (Test-Path $crcX86) {
+                $crcText = [System.IO.File]::ReadAllText((Resolve-Path $crcX86))
+                if (-not $crcText.Contains('_M_ARM64')) {
+                    $crcText = "#ifndef _M_ARM64`r`n" + $crcText + "`r`n#endif`r`n"
+                    [System.IO.File]::WriteAllText((Resolve-Path $crcX86), $crcText)
+                    Write-Host "Guarded ext/standard/crc32_x86.c against ARM64"
+                }
+            }
         }
 
         # PHP 8.6 removed XtOffsetOf from Zend/zend_portability.h; restore it (guarded)

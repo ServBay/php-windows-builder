@@ -35,6 +35,7 @@ jobs:
           tar -xzf work\libyaml.tar.gz -C work\libyaml --strip-components=1
           cmake -S work\libyaml -B work\libyaml\_b -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
             -DBUILD_SHARED_LIBS=OFF `
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
             -DCMAKE_INSTALL_PREFIX="$PWD\stage\libyaml"
@@ -57,6 +58,7 @@ jobs:
           tar -xzf work\libmemcached.tar.gz -C work\libmemcached --strip-components=1
           cmake -S work\libmemcached -B work\libmemcached\_b -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
             -DBUILD_SHARED_LIBS=ON `
             -DENABLE_SASL=OFF `
             -DENABLE_DTRACE=OFF `
