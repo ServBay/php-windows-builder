@@ -318,6 +318,27 @@ function Invoke-PhpBuild {
         $artifacts = if ($Ts -eq "ts") {"..\obj\Release_TS\php-*.zip"} else {"..\obj\Release\php-*.zip"}
         New-Item "$currentDirectory\artifacts" -ItemType "directory" -Force > $null 2>&1
         xcopy $artifacts "$currentDirectory\artifacts\*"
+        if ($Arch -eq "arm64") {
+            # Older PHP (<8.2) confutils.js predates VS 2022 (19.44) & ARM64 and names snap ZIPs
+            # e.g. php-8.0.30-nts-Win32-19.44.35230-x64-NEON.zip. Normalize to canonical vs17-arm64 names.
+            $tsPrefix = if ($Ts -eq "nts") { "nts-Win32" } else { "Win32" }
+            Get-ChildItem -LiteralPath "$currentDirectory\artifacts" -Filter "php-*.zip" -File | ForEach-Object {
+                $n = $_.Name
+                if ($n -like "*-src.zip") { return }
+                $target = $null
+                if ($n -match '^php-(debug-pack|devel-pack)-.+-(?:nts-)?Win32-.+\.zip$') {
+                    $target = "php-$($Matches[1])-$PhpVersion-$tsPrefix-vs17-arm64.zip"
+                } elseif ($n -match '^php-test-pack-.+\.zip$') {
+                    $target = "php-test-pack-$PhpVersion.zip"
+                } elseif ($n -match '^php-(?!debug-pack-|devel-pack-|test-pack-).+-(?:nts-)?Win32-.+\.zip$') {
+                    $target = "php-$PhpVersion-$tsPrefix-vs17-arm64.zip"
+                }
+                if ($target -and $target -ne $n) {
+                    Write-Host "Normalizing ARM64 artifact filename: $n -> $target"
+                    Move-Item -LiteralPath $_.FullName -Destination (Join-Path "$currentDirectory\artifacts" $target) -Force
+                }
+            }
+        }
         Move-Item "$buildDirectory\php-$PhpVersion-src.zip" "$currentDirectory\artifacts\"
 
         Set-Location "$currentDirectory"
