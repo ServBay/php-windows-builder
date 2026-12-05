@@ -134,11 +134,11 @@ function Invoke-PhpBuild {
                 $fragPath = "win32\build\Makefile.frag.w32"
                 if (Test-Path $fragPath) {
                     $armFrag = @"
-`$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj: Zendsm\jump_arm64_aapcs_pe_armasm.asm
-`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj Zendsm\jump_arm64_aapcs_pe_armasm.asm
+`$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj: Zend\asm\jump_arm64_aapcs_pe_armasm.asm
+`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj Zend\asm\jump_arm64_aapcs_pe_armasm.asm
 
-`$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj: Zendsm\make_arm64_aapcs_pe_armasm.asm
-`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj Zendsm\make_arm64_aapcs_pe_armasm.asm
+`$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj: Zend\asm\make_arm64_aapcs_pe_armasm.asm
+`t`$(FIBER_ASSEMBLER) -nologo -machine ARM64 -o `$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj Zend\asm\make_arm64_aapcs_pe_armasm.asm
 
 `$(BUILD_DIR)\`$(PHPDLL): `$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj `$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj
 "@
@@ -237,6 +237,16 @@ function Invoke-PhpBuild {
                     $crcText = "#ifndef _M_ARM64`r`n" + $crcText + "`r`n#endif`r`n"
                     [System.IO.File]::WriteAllText((Resolve-Path $crcX86), $crcText)
                     Write-Host "Guarded ext/standard/crc32_x86.c against ARM64"
+                }
+            }
+            # PHP <8.2 on ARM64 links against the 8.2 arm64 deps bundle (libxml2 2.10+),
+            # which removed legacy xmlXPtr* range exports listed in older php_libxml2.def.
+            if ($PhpVersion -match '^(\d+)\.(\d+)' -and ([int]$Matches[1] -lt 8 -or ([int]$Matches[1] -eq 8 -and [int]$Matches[2] -lt 2))) {
+                $defTarget = "ext\libxml\php_libxml2.def"
+                $defSrc = Join-Path $PSScriptRoot "..\resources\arm64-fiber\php_libxml2.def"
+                if ((Test-Path $defTarget) -and (Test-Path $defSrc)) {
+                    Copy-Item $defSrc $defTarget -Force
+                    Write-Host "Replaced ext/libxml/php_libxml2.def with PHP 8.2 libxml2 2.10+ export list for ARM64"
                 }
             }
         }

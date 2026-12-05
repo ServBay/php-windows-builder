@@ -121,9 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          gh release view arm64-deps 2>$null
+          gh release view arm64-deps -R ${{ github.repository }} 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create arm64-deps out\*.zip --title "Windows ARM64 PECL C Dependencies" --notes "Native MSVC ARM64 SDK archives for libyaml 0.2.5, libmemcached 1.1.4, and ImageMagick 7.1.2-36 Q16."
+            gh release create arm64-deps -R ${{ github.repository }} out\*.zip --title "Windows ARM64 PECL C Dependencies" --notes "Native MSVC ARM64 SDK archives for libyaml 0.2.5, libmemcached 1.1.4, and ImageMagick 7.1.2-36 Q16."
           } else {
-            gh release upload arm64-deps out\*.zip --clobber
+            gh release upload arm64-deps -R ${{ github.repository }} out\*.zip --clobber
           }
