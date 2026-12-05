@@ -127,8 +127,8 @@ function Invoke-PhpBuild {
                 if (Test-Path $cfgPath) {
                     $cfgText = [System.IO.File]::ReadAllText((Resolve-Path $cfgPath))
                     $cfgText = $cfgText.Replace("var FIBER_ASSEMBLER = X64 ? PATH_PROG('ML64') : PATH_PROG('ML');", "var FIBER_ASSEMBLER = PATH_PROG('armasm64');")
-                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\jump_arm64_aapcs_pe_armasm.obj');")
-                    $cfgText = $cfgText.Replace("ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');", "ADD_FLAG('LDFLAGS', '`$(BUILD_DIR)\Zend\make_arm64_aapcs_pe_armasm.obj');")
+                    $cfgText = $cfgText.Replace("jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj", "jump_arm64_aapcs_pe_armasm.obj")
+                    $cfgText = $cfgText.Replace("make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj", "make_arm64_aapcs_pe_armasm.obj")
                     [System.IO.File]::WriteAllText((Resolve-Path $cfgPath), $cfgText)
                 }
                 $fragPath = "win32\build\Makefile.frag.w32"
@@ -237,6 +237,15 @@ function Invoke-PhpBuild {
                     $cpuText = $cpuText.Replace('defined(ZEND_WIN32) && !defined(__clang__)', 'defined(ZEND_WIN32) && !defined(__clang__) && !defined(_M_ARM64)')
                     [System.IO.File]::WriteAllText((Resolve-Path $cpuPath), $cpuText)
                     Write-Host "Patched Zend/zend_cpuinfo.c to skip x86 __cpuidex on ARM64"
+                }
+            }
+            $gdInterp = "ext\gd\libgd\gd_interpolation.c"
+            if (Test-Path $gdInterp) {
+                $gdText = [System.IO.File]::ReadAllText((Resolve-Path $gdInterp))
+                if ($gdText.Contains('# include <emmintrin.h>') -and -not $gdText.Contains('_M_ARM64')) {
+                    $gdText = $gdText.Replace('# include <emmintrin.h>', "# if !defined(_M_ARM64)`r`n#  include <emmintrin.h>`r`n# endif")
+                    [System.IO.File]::WriteAllText((Resolve-Path $gdInterp), $gdText)
+                    Write-Host "Patched ext/gd/libgd/gd_interpolation.c to skip unused <emmintrin.h> on ARM64"
                 }
             }
             $crcX86 = "ext\standard\crc32_x86.c"
