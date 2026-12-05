@@ -1,13 +1,21 @@
 # Static libyaml (e.g. ServBay ARM64 libyaml-arm64.zip) exports non-dllimport symbols;
 # define YAML_DECLARE_STATIC so php-yaml does not look for __imp_yaml_* imports.
-if (Test-Path "config.w32") {
-    $hasStaticYaml = (Test-Path "..\deps\lib\yaml_a.lib") -or (-not (Test-Path "..\deps\bin\yaml*.dll"))
-    if ($hasStaticYaml) {
+$hasStaticYaml = (Test-Path "..\deps\lib\yaml_a.lib") -or (-not (Test-Path "..\deps\bin\yaml*.dll"))
+if ($hasStaticYaml) {
+    if (Test-Path "php_yaml.h") {
+        $yh = Get-Content "php_yaml.h" -Raw
+        if ($yh -notmatch 'YAML_DECLARE_STATIC') {
+            $yh = "#ifndef YAML_DECLARE_STATIC`r`n#define YAML_DECLARE_STATIC 1`r`n#endif`r`n" + $yh
+            Set-Content "php_yaml.h" -Value $yh -NoNewline
+            Write-Host "Patched php_yaml.h with #define YAML_DECLARE_STATIC 1 for static libyaml"
+        }
+    }
+    if (Test-Path "config.w32") {
         $cw = Get-Content "config.w32" -Raw
         if ($cw -notmatch 'YAML_DECLARE_STATIC') {
-            $cw = $cw + "`r`nADD_FLAG(`"CFLAGS_YAML`", `"/DYAML_DECLARE_STATIC`");`r`n"
+            $cw = $cw -replace 'EXTENSION\("yaml",', 'ADD_FLAG("CFLAGS_YAML", "/DYAML_DECLARE_STATIC");`r`n    EXTENSION("yaml",'
             Set-Content "config.w32" -Value $cw -NoNewline
-            Write-Host "Patched yaml config.w32 with /DYAML_DECLARE_STATIC for static libyaml"
+            Write-Host "Patched yaml config.w32 with /DYAML_DECLARE_STATIC"
         }
     }
 }
