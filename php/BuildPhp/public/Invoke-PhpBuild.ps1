@@ -96,6 +96,18 @@ function Invoke-PhpBuild {
             }
         }
 
+        if ($Arch -eq 'arm64') {
+            $confutilsPath = "win32\build\confutils.js"
+            if (Test-Path $confutilsPath) {
+                $cuText = [System.IO.File]::ReadAllText((Resolve-Path $confutilsPath))
+                if ($cuText.Contains('if (version.match(/x64/))') -and -not $cuText.Contains('ARM64')) {
+                    $cuText = $cuText.Replace('if (version.match(/x64/))', 'if (version.match(/x64|ARM64/i))')
+                    [System.IO.File]::WriteAllText((Resolve-Path $confutilsPath), $cuText)
+                    Write-Host "Patched win32/build/confutils.js to recognize ARM64 as 64-bit"
+                }
+            }
+        }
+
         # PHP 8.6 removed XtOffsetOf from Zend/zend_portability.h; restore it (guarded)
         # so the compiled devel pack ships it and PECL extensions that include this
         # header keep building. Versions that still define it are unaffected.
