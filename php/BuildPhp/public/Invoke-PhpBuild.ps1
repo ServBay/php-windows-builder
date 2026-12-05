@@ -248,6 +248,26 @@ function Invoke-PhpBuild {
                     Write-Host "Patched ext/gd/libgd/gd_interpolation.c to skip unused <emmintrin.h> on ARM64"
                 }
             }
+            # PHP <8.1 on ARM64 builds against the 8.2+ ARM64 deps bundle (OpenSSL 3.x),
+            # where RSA_SSLV23_PADDING was removed. Guard both references like upstream PHP 8.1+.
+            $osslC = "ext\openssl\openssl.c"
+            if (Test-Path $osslC) {
+                $osslText = [System.IO.File]::ReadAllText((Resolve-Path $osslC))
+                if ($osslText.Contains('RSA_SSLV23_PADDING') -and -not $osslText.Contains('ifdef RSA_SSLV23_PADDING')) {
+                    $osslText = [regex]::Replace(
+                        $osslText,
+                        '(?m)^([ \t]*REGISTER_LONG_CONSTANT\("OPENSSL_SSLV23_PADDING",\s*RSA_SSLV23_PADDING,[^\r\n]+\r?\n)',
+                        "#ifdef RSA_SSLV23_PADDING`r`n`$1#endif`r`n"
+                    )
+                    $osslText = [regex]::Replace(
+                        $osslText,
+                        '(?m)^([ \t]*case\s+RSA_SSLV23_PADDING:\r?\n)',
+                        "#ifdef RSA_SSLV23_PADDING`r`n`$1#endif`r`n"
+                    )
+                    [System.IO.File]::WriteAllText((Resolve-Path $osslC), $osslText)
+                    Write-Host "Patched ext/openssl/openssl.c to guard removed RSA_SSLV23_PADDING under OpenSSL 3"
+                }
+            }
             $crcX86 = "ext\standard\crc32_x86.c"
             if (Test-Path $crcX86) {
                 $crcText = [System.IO.File]::ReadAllText((Resolve-Path $crcX86))

@@ -198,14 +198,14 @@ Function Get-ExtensionConfig {
                     $config.extension_libraries += $_
                 } elseif($null -ne $_ -and -not([string]::IsNullOrWhiteSpace($_))) {
                     $lowerLib = $_.ToLower()
-                    if ($Arch -eq 'arm64' -and $lowerLib -in @('imagemagick', 'libmemcached', 'libyaml')) {
-                        $armZip = "$lowerLib-arm64.zip"
+                    if ($Arch -eq 'arm64' -and $lowerLib -match '^(imagemagick|libmemcached|libyaml)(?:-\d|$)') {
+                        $armZip = "$($Matches[1])-arm64.zip"
                         if (-not($config.extension_libraries.Contains($armZip))) {
                             $config.extension_libraries += $armZip
                         }
-                    } elseif ($Arch -eq 'arm64' -and $lowerLib -eq 'c-client') {
-                        if (-not($config.php_libraries.Contains($_))) {
-                            $config.php_libraries += $_
+                    } elseif ($Arch -eq 'arm64' -and $lowerLib -match '^c-client(?:-\d|$)') {
+                        if (-not($config.php_libraries.Contains('c-client'))) {
+                            $config.php_libraries += 'c-client'
                         }
                     } elseif ($phpSeries.Content.ToLower().Contains($_) -and -not($config.php_libraries.Contains($_))) {
                         $config.php_libraries += $_

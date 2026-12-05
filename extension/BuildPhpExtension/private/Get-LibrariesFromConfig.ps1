@@ -102,6 +102,13 @@ Function Get-LibrariesFromConfig {
         if($Extension -eq "memcached") {
             $foundItems += "zlib"
         }
+        # yaml config.w32 matches libfuzzy via generic lib lookup; force libyaml instead
+        if($Extension -eq "yaml") {
+            $foundItems = @($foundItems | Where-Object { $_ -notmatch "^libfuzzy" })
+            if(-not($foundItems | Where-Object { $_ -match "^libyaml" })) {
+                $foundItems += "libyaml"
+            }
+        }
         # Add brotli and libzstd if libcurl is detected (libcurl 8.19+ requires them)
         if($foundItems | Where-Object { $_ -match 'libcurl' }) {
             if(-not($foundItems | Where-Object { $_ -match 'brotli' })) { $foundItems += "brotli" }

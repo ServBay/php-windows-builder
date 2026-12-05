@@ -38,7 +38,12 @@ function Get-VsVersion {
                 foreach ($fallbackVs in @('vs17', 'vs18')) {
                     try {
                         $selectedToolset = Get-VsVersionHelper -VsVersion $fallbackVs -VsConfig $VsConfig -Arch $Arch
-                        if ($selectedToolset) { break }
+                        if ($selectedToolset) {
+                            # Align reported VS family with the actual compiler & PHP core ZIP toolset
+                            # (e.g. PHP 8.2/8.3 ARM64 compiled with VS 2022 14.44 emits Win32-vs17-arm64.zip).
+                            $VsVersion = $fallbackVs
+                            break
+                        }
                     } catch {}
                 }
             }
