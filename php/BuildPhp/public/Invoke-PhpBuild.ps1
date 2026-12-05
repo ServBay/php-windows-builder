@@ -146,6 +146,78 @@ function Invoke-PhpBuild {
                 }
                 Write-Host "Backported ARM64 armasm64 fiber assembly for PHP 8.1"
             }
+            # PHP <8.2 win32/codepage.c unconditionally includes <emmintrin.h> (x86 SSE2);
+            # backport PHP 8.2's ARM64 NEON implementation cleanly.
+            $cpPath = "win32\codepage.c"
+            if (Test-Path $cpPath) {
+                $cpText = [System.IO.File]::ReadAllText((Resolve-Path $cpPath))
+                if ($cpText.Contains('#include <emmintrin.h>') -and -not $cpText.Contains('_M_ARM64')) {
+                    $cpText = $cpText.Replace('#include <emmintrin.h>', "#ifdef _M_ARM64`r`n# include <arm_neon.h>`r`n#else`r`n# include <emmintrin.h>`r`n#endif")
+                    $cpText = $cpText -replace '(?s)__m128i vec_err = _mm_setzero_si128\(\);.*?if \(_mm_movemask_epi8\(vec_err\)\) \{\s*ASCII_FAIL_RETURN\(\)\s*\}', @'
+#ifdef _M_ARM64
+		uint8x16_t ver_err = {0};
+		while (end - idx > 15) {
+			const uint8x16_t block = vld1q_u8((const void*)idx);
+			ver_err = vorrq_u8(ver_err, block);
+			idx += 16;
+		}
+		ver_err = vshrq_n_u8(ver_err, 7);
+		if (vmaxvq_u8(ver_err)) {
+			ASCII_FAIL_RETURN()
+		}
+#else
+		__m128i vec_err = _mm_setzero_si128();
+		while (end - idx > 15) {
+			const __m128i block = _mm_load_si128((__m128i *)idx);
+			vec_err = _mm_or_si128(vec_err, block);
+			idx += 16;
+		}
+		if (_mm_movemask_epi8(vec_err)) {
+			ASCII_FAIL_RETURN()
+		}
+#endif
+'@
+                    $cpText = $cpText -replace '(?s)const __m128i mask = _mm_set1_epi32\(0\);.*?ret_idx \+= 8;\s*\}', @'
+#ifdef _M_ARM64
+			while (end - idx > 15) {
+				uint8x16x2_t vec = {{
+					vld1q_u8((const void*)idx),
+					{0},
+				}};
+				vst2q_u8((void*)ret_idx, vec);
+				idx += 16;
+				ret_idx += 16;
+			}
+#else
+			const __m128i mask = _mm_set1_epi32(0);
+			while (end - idx > 15) {
+				const __m128i block = _mm_load_si128((__m128i *)idx);
+				const __m128i lo = _mm_unpacklo_epi8(block, mask);
+				_mm_storeu_si128((__m128i *)ret_idx, lo);
+				ret_idx += 8;
+				const __m128i hi = _mm_unpackhi_epi8(block, mask);
+				_mm_storeu_si128((__m128i *)ret_idx, hi);
+				idx += 16;
+				ret_idx += 8;
+			}
+#endif
+'@
+                    [System.IO.File]::WriteAllText((Resolve-Path $cpPath), $cpText)
+                    Write-Host "Patched win32/codepage.c with ARM64 NEON implementation"
+                }
+            }
+            # PHP 7.x main/php_stdint.h skips win32/php_inttypes.h when MSVC SDK already defined _STDINT,
+            # leaving PRId64/PRIu32 undefined on MSVC 14.44 ARM64. Always include <inttypes.h>.
+            $siPath = "main\php_stdint.h"
+            if (Test-Path $siPath) {
+                $siText = [System.IO.File]::ReadAllText((Resolve-Path $siPath))
+                if ($siText.Contains('#  include "win32/php_inttypes.h"') -and -not $siText.Contains('#  include <inttypes.h>')) {
+                    $siText = $siText.Replace("#  include `"win32/php_inttypes.h`"`r`n# endif", "#  include `"win32/php_inttypes.h`"`r`n# endif`r`n# if _MSC_VER >= 1900`r`n#  include <inttypes.h>`r`n# endif")
+                    $siText = $siText.Replace("#  include `"win32/php_inttypes.h`"`n# endif", "#  include `"win32/php_inttypes.h`"`n# endif`n# if _MSC_VER >= 1900`n#  include <inttypes.h>`n# endif")
+                    [System.IO.File]::WriteAllText((Resolve-Path $siPath), $siText)
+                    Write-Host "Patched main/php_stdint.h to include <inttypes.h> on MSVC >=1900"
+                }
+            }
         }
 
         # PHP 8.6 removed XtOffsetOf from Zend/zend_portability.h; restore it (guarded)
