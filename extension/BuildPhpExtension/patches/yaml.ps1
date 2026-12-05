@@ -1,3 +1,17 @@
+# Static libyaml (e.g. ServBay ARM64 libyaml-arm64.zip) exports non-dllimport symbols;
+# define YAML_DECLARE_STATIC so php-yaml does not look for __imp_yaml_* imports.
+if (Test-Path "config.w32") {
+    $hasStaticYaml = (Test-Path "..\deps\lib\yaml_a.lib") -or (-not (Test-Path "..\deps\bin\yaml*.dll"))
+    if ($hasStaticYaml) {
+        $cw = Get-Content "config.w32" -Raw
+        if ($cw -notmatch 'YAML_DECLARE_STATIC') {
+            $cw = $cw + "`r`nADD_FLAG(`"CFLAGS_YAML`", `"/DYAML_DECLARE_STATIC`");`r`n"
+            Set-Content "config.w32" -Value $cw -NoNewline
+            Write-Host "Patched yaml config.w32 with /DYAML_DECLARE_STATIC for static libyaml"
+        }
+    }
+}
+
 # Check if PHP version is 8.6 or higher
 $phpVersion = $env:PHP_VERSION_FOR_PATCHES
 
