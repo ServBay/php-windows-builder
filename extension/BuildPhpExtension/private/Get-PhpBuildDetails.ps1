@@ -26,7 +26,7 @@ function Get-PhpBuildDetails {
                 $phpSemver = (Get-File -Url $fallbackBaseUrl).Links |
                         Where-Object { $_.href -match "php-($($Config.php_version).[0-9]+).*" } |
                         ForEach-Object { $matches[1] } |
-                        Sort-Object { [System.Version]$_ } -Descending |
+                        Sort-Object { try { [System.Version]($_ -replace "-.*$", "") } catch { [System.Version]"0.0.0" } } -Descending |
                         Select-Object -First 1
             }
         }
