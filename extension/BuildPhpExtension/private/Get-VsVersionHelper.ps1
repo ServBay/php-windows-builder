@@ -37,7 +37,7 @@ function Get-VsVersionHelper {
             $minorUpperBoundCheck = ($null -eq $requiredVs.minorMax) -or ([int]$toolsetMinorVersion -le [int]$requiredVs.minorMax)
             $archCompilerOk = $true
             if ($Arch -eq 'arm64') {
-                $archCompilerOk = (Test-Path (Join-Path $toolset.FullName 'bin\Hostarm64\arm64\cl.exe')) -or (Test-Path (Join-Path $toolset.FullName 'bin\Hostx64\arm64\cl.exe'))
+                $archCompilerOk = Test-Path (Join-Path $toolset.FullName 'bin\Hostarm64\arm64\cl.exe')
             }
             if ($majorVersionCheck -and $minorLowerBoundCheck -and $minorUpperBoundCheck -and $archCompilerOk) {
                 if($null -eq $minor -or [int]$toolsetMinorVersion -gt [int]$minor) {

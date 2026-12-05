@@ -83,13 +83,16 @@ function Invoke-PhpBuild {
         # PHP 8.5+ libbcmath xsse.h uses GCC vector compound literals and inline asm
         # under _M_ARM64 which MSVC ARM64 does not support; disable NEON SIMD under
         # _MSC_VER so libbcmath uses its portable scalar C fallback cleanly.
-        $xssePath = "ext\bcmath\libbcmath\src\xsse.h"
-        if ($Arch -eq 'arm64' -and (Test-Path $xssePath)) {
-            $xsseText = [System.IO.File]::ReadAllText((Resolve-Path $xssePath))
-            if ($xsseText.Contains('defined(__aarch64__) || defined(_M_ARM64)')) {
-                $xsseText = $xsseText.Replace('defined(__aarch64__) || defined(_M_ARM64)', 'defined(__aarch64__) || (defined(_M_ARM64) && !defined(_MSC_VER))')
-                [System.IO.File]::WriteAllText((Resolve-Path $xssePath), $xsseText)
-                Write-Host "Patched ext/bcmath/libbcmath/src/xsse.h to use scalar C fallback on MSVC ARM64"
+        if ($Arch -eq 'arm64') {
+            foreach ($simdPath in @("ext\bcmath\libbcmath\src\xsse.h", "Zend\zend_simd.h")) {
+                if (Test-Path $simdPath) {
+                    $simdText = [System.IO.File]::ReadAllText((Resolve-Path $simdPath))
+                    if ($simdText.Contains('defined(__aarch64__) || defined(_M_ARM64)')) {
+                        $simdText = $simdText.Replace('defined(__aarch64__) || defined(_M_ARM64)', 'defined(__aarch64__) || (defined(_M_ARM64) && !defined(_MSC_VER))')
+                        [System.IO.File]::WriteAllText((Resolve-Path $simdPath), $simdText)
+                        Write-Host "Patched $simdPath to use scalar C fallback on MSVC ARM64"
+                    }
+                }
             }
         }
 
