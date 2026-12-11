@@ -46,7 +46,8 @@ Function Get-LibrariesFromConfig {
                         foreach ($archData in $vsVersionData.Value.PSObject.Properties) {
                             if($archData.Name -eq $lookupArch) {
                                 foreach ($libs in $archData.Value.PSObject.Properties) {
-                                    if ($libs.Value -match ($MatchString.Replace('*', '.*'))) {
+                                    $pattern = '^' + [regex]::Escape($MatchString).Replace('\*', '.*') + '$'
+                                    if ($libs.Value -match $pattern) {
                                         $libs.Name -Match '^(.+?)-\d' | Out-Null
                                         if(!$phpSeries.contains($matches[1].ToLower())) {
                                             $libs.Name -Match '^(.+?-\d)' | Out-Null
@@ -78,7 +79,7 @@ Function Get-LibrariesFromConfig {
             }
         }
         $libraryFilesFound | Select-Object -Unique | ForEach-Object {
-            if($_) {
+            if($_ -and $_ -notmatch '^_') {
                 switch ($_) {
                     SETUP_ZLIB_LIB { $library = "zlib" }
                     SETUP_OPENSSL { $library = "openssl" }
