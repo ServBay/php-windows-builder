@@ -327,11 +327,11 @@ function Invoke-PhpBuild {
                 if ($n -like "*-src.zip") { return }
                 $target = $null
                 if ($n -match '^php-(debug-pack|devel-pack)-.+-(?:nts-)?Win32-.+\.zip$') {
-                    $target = "php-$($Matches[1])-$PhpVersion-$tsPrefix-$VsVersion-arm64.zip"
+                    $target = "php-$($Matches[1])-$PhpVersion-$tsPrefix-$($VsConfig.vs)-arm64.zip"
                 } elseif ($n -match '^php-test-pack-.+\.zip$') {
                     $target = "php-test-pack-$PhpVersion.zip"
                 } elseif ($n -match '^php-(?!debug-pack-|devel-pack-|test-pack-).+-(?:nts-)?Win32-.+\.zip$') {
-                    $target = "php-$PhpVersion-$tsPrefix-$VsVersion-arm64.zip"
+                    $target = "php-$PhpVersion-$tsPrefix-$($VsConfig.vs)-arm64.zip"
                 }
                 if ($target -and $target -ne $n) {
                     Write-Host "Normalizing ARM64 artifact filename: $n -> $target"
