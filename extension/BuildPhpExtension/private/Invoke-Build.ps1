@@ -20,6 +20,19 @@ Function Invoke-Build {
             $builder = "php-sdk\phpsdk-starter.bat"
             $task = [System.IO.Path]::Combine($PSScriptRoot, '..\config\task.bat')
 
+            # Backport PHP 8.1+ phpize.js fix for PHP <=8.0 devel packs on Windows ARM64 JScript
+            foreach ($pjPath in @("php-dev\script\phpize.js", "..\php-dev\script\phpize.js")) {
+                if (Test-Path $pjPath) {
+                    $pjFull = (Resolve-Path $pjPath).Path
+                    $pjText = [System.IO.File]::ReadAllText($pjFull)
+                    if (-not $pjText.Contains('n = "";') -and $pjText.Contains('item = new Module_Item(n, c, dir_line, deps, contents);')) {
+                        $pjText = [regex]::Replace($pjText, '(\r?\n)(\s*item = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
+                        [System.IO.File]::WriteAllText($pjFull, $pjText)
+                        Write-Host "Patched $pjFull with n = `"`" for PHP <=8.0 phpize"
+                    }
+                }
+            }
+
             $options = $Config.options
             if ($Config.debug_symbols) {
                 $options += " --enable-debug-pack"

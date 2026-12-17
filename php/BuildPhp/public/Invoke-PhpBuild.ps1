@@ -118,6 +118,17 @@ function Invoke-PhpBuild {
                     [System.IO.File]::WriteAllText((Resolve-Path $confutilsPath), $cuText)
                 }
             }
+            # Backport PHP 8.1+ phpize.js.in fix: initialize `n = "";` before MODULES.Add(n, item)
+            # (on Windows 11 ARM64 cscript/JScript, MODULES.Add(undefined, item) drops root config.w32)
+            $phpizeJsIn = "win32\build\phpize.js.in"
+            if (Test-Path $phpizeJsIn) {
+                $pjText = [System.IO.File]::ReadAllText((Resolve-Path $phpizeJsIn))
+                if (-not $pjText.Contains('n = "";') -and $pjText.Contains('item = new Module_Item(n, c, dir_line, deps, contents);')) {
+                    $pjText = [regex]::Replace($pjText, '(\r?\n)(\s*item = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
+                    [System.IO.File]::WriteAllText((Resolve-Path $phpizeJsIn), $pjText)
+                    Write-Host "Backported PHP 8.1+ n = `"`" fix into win32/build/phpize.js.in"
+                }
+            }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
             if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
                 $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
