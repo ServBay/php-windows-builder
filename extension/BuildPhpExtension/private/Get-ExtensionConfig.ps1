@@ -245,7 +245,12 @@ Function Get-ExtensionConfig {
                 }
             }
 
-            $config.build_directory = if ($Arch -in @("x64", "arm64")) { "$Arch\" } else { "" }
+            $buildArchDir = $Arch
+            if ($Arch -eq "arm64" -and $PhpVersion -match '^(\d+)\.(\d+)' -and ([int]$Matches[1] -lt 8 -or ([int]$Matches[1] -eq 8 -and [int]$Matches[2] -lt 2))) {
+                # PHP <8.2 win32/build/confutils.js writes 64-bit extension builds under x64\Release* even when compiling native ARM64
+                $buildArchDir = "x64"
+            }
+            $config.build_directory = if ($buildArchDir -in @("x64", "arm64")) { "$buildArchDir\" } else { "" }
             $config.build_directory += "Release"
             if ($Ts -eq "ts") { $config.build_directory += "_TS" }
             Set-GAGroup start
