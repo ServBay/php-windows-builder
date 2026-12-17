@@ -320,18 +320,26 @@ function Invoke-PhpBuild {
         xcopy $artifacts "$currentDirectory\artifacts\*"
         if ($Arch -eq "arm64") {
             # Older PHP (<8.2) confutils.js predates VS 2022 (19.44) & ARM64 and names snap ZIPs
-            # e.g. php-8.0.30-nts-Win32-19.44.35230-x64-NEON.zip. Normalize to canonical vs17-arm64 names.
+            # e.g. php-8.0.30-nts-Win32-19.44.35230-x64-NEON.zip. Normalize to canonical vs17/vs18-arm64
+            # names matching the actual compiler toolset (aligned with extension/BuildPhpExtension).
+            $artifactVs = $VsConfig.vs
+            if ($VsConfig.toolset -match '^14\.(\d+)') {
+                $tMinor = [int]$Matches[1]
+                if ($tMinor -ge 50) { $artifactVs = 'vs18' }
+                elseif ($tMinor -ge 30) { $artifactVs = 'vs17' }
+                elseif ($tMinor -ge 20) { $artifactVs = 'vs16' }
+            }
             $tsPrefix = if ($Ts -eq "nts") { "nts-Win32" } else { "Win32" }
             Get-ChildItem -LiteralPath "$currentDirectory\artifacts" -Filter "php-*.zip" -File | ForEach-Object {
                 $n = $_.Name
                 if ($n -like "*-src.zip") { return }
                 $target = $null
                 if ($n -match '^php-(debug-pack|devel-pack)-.+-(?:nts-)?Win32-.+\.zip$') {
-                    $target = "php-$($Matches[1])-$PhpVersion-$tsPrefix-$($VsConfig.vs)-arm64.zip"
+                    $target = "php-$($Matches[1])-$PhpVersion-$tsPrefix-$artifactVs-arm64.zip"
                 } elseif ($n -match '^php-test-pack-.+\.zip$') {
                     $target = "php-test-pack-$PhpVersion.zip"
                 } elseif ($n -match '^php-(?!debug-pack-|devel-pack-|test-pack-).+-(?:nts-)?Win32-.+\.zip$') {
-                    $target = "php-$PhpVersion-$tsPrefix-$($VsConfig.vs)-arm64.zip"
+                    $target = "php-$PhpVersion-$tsPrefix-$artifactVs-arm64.zip"
                 }
                 if ($target -and $target -ne $n) {
                     Write-Host "Normalizing ARM64 artifact filename: $n -> $target"
