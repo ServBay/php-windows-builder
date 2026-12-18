@@ -1,5 +1,8 @@
-(Get-Content src\memcache_pool.h) | ForEach-Object { $_ -replace 'win32/php_stdint.h', 'stdint.h' } | Set-Content src\memcache_pool.h
-(Get-Content src\memcache_binary_protocol.c) | ForEach-Object { $_ -replace 'win32/php_stdint.h', 'stdint.h' } | Set-Content src\memcache_binary_protocol.c
+foreach ($mcFile in @("src\memcache_pool.h", "php7\memcache_pool.h", "src\memcache_binary_protocol.c", "php7\memcache_binary_protocol.c")) {
+    if (Test-Path $mcFile) {
+        (Get-Content $mcFile) | ForEach-Object { $_ -replace 'win32/php_stdint.h', 'stdint.h' } | Set-Content $mcFile
+    }
+}
 
 # Check if PHP version is 8.5 or higher
 $phpVersion = $env:PHP_VERSION_FOR_PATCHES
