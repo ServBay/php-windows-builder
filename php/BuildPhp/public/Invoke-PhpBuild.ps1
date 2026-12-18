@@ -158,9 +158,10 @@ function Invoke-PhpBuild {
                 $pcreCfg = "ext\pcre\config.w32"
                 if (Test-Path $pcreCfg) {
                     $pt = [System.IO.File]::ReadAllText((Resolve-Path $pcreCfg))
-                    if ($pt.Contains('ARG_WITH("pcre-jit", "Enable PCRE JIT support", "yes");')) {
-                        $pt = $pt.Replace('ARG_WITH("pcre-jit", "Enable PCRE JIT support", "yes");', 'ARG_WITH("pcre-jit", "Enable PCRE JIT support", "no");')
-                        [System.IO.File]::WriteAllText((Resolve-Path $pcreCfg), $pt)
+                    $pt2 = $pt.Replace('ARG_WITH("pcre-jit", "Enable PCRE JIT support", "yes");', 'ARG_WITH("pcre-jit", "Enable PCRE JIT support", "no");')
+                    $pt2 = $pt2.Replace("AC_DEFINE('HAVE_PCRE_JIT_SUPPORT', 1, 'PCRE library');", "// HAVE_PCRE_JIT_SUPPORT disabled on MSVC ARM64")
+                    if ($pt2 -ne $pt) {
+                        [System.IO.File]::WriteAllText((Resolve-Path $pcreCfg), $pt2)
                         Write-Host "Disabled legacy PCRE1 JIT on ARM64 in ext/pcre/config.w32"
                     }
                 }
@@ -171,6 +172,34 @@ function Invoke-PhpBuild {
                         [System.IO.File]::WriteAllText($_.FullName, $ht)
                         Write-Host "Disabled SUPPORT_JIT in $($_.Name) on ARM64"
                     }
+                }
+            }
+            # PHP <=7.3 ext/intl ICU 70+ compatibility (bool operator== + C++17 + U_DEFINE_FALSE_AND_TRUE + U_USING_ICU_NAMESPACE)
+            $cpH = "ext\intl\breakiterator\codepointiterator_internal.h"
+            if (Test-Path $cpH) {
+                $ht = [System.IO.File]::ReadAllText((Resolve-Path $cpH))
+                if ($ht.Contains('virtual UBool operator==(const BreakIterator& that) const;')) {
+                    $ht = $ht.Replace('virtual UBool operator==(const BreakIterator& that) const;', 'virtual bool operator==(const BreakIterator& that) const;')
+                    [System.IO.File]::WriteAllText((Resolve-Path $cpH), $ht)
+                    Write-Host "Patched ext/intl/breakiterator/codepointiterator_internal.h for ICU 70+"
+                }
+            }
+            $cpC = "ext\intl\breakiterator\codepointiterator_internal.cpp"
+            if (Test-Path $cpC) {
+                $ct = [System.IO.File]::ReadAllText((Resolve-Path $cpC))
+                if ($ct.Contains('UBool CodePointBreakIterator::operator==(const BreakIterator& that) const')) {
+                    $ct = $ct.Replace('UBool CodePointBreakIterator::operator==(const BreakIterator& that) const', 'bool CodePointBreakIterator::operator==(const BreakIterator& that) const')
+                    [System.IO.File]::WriteAllText((Resolve-Path $cpC), $ct)
+                    Write-Host "Patched ext/intl/breakiterator/codepointiterator_internal.cpp for ICU 70+"
+                }
+            }
+            $intlCfg = "ext\intl\config.w32"
+            if (Test-Path $intlCfg) {
+                $it = [System.IO.File]::ReadAllText((Resolve-Path $intlCfg))
+                if ($it.Contains('ADD_FLAG("CFLAGS_INTL", "/EHsc') -and -not $it.Contains('U_DEFINE_FALSE_AND_TRUE')) {
+                    $it = $it.Replace('ADD_FLAG("CFLAGS_INTL", "/EHsc', 'ADD_FLAG("CFLAGS_INTL", "/EHsc /std:c++17 /DU_DEFINE_FALSE_AND_TRUE=1 /DU_USING_ICU_NAMESPACE=1')
+                    [System.IO.File]::WriteAllText((Resolve-Path $intlCfg), $it)
+                    Write-Host "Patched ext/intl/config.w32 with /std:c++17 and ICU 70+ macros"
                 }
             }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
