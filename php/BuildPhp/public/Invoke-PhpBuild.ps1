@@ -456,12 +456,11 @@ function Invoke-PhpBuild {
         $pgoTplDir = Join-Path $buildDirectory "php-sdk\pgo\tpl\php"
         if ($PhpVersion -match '^(\d+\.\d+)' -and (Test-Path $pgoTplDir)) {
             $mm = $Matches[1]
-            foreach ($tsTag in @("nts", "ts")) {
-                $want = Join-Path $pgoTplDir "php-$mm-pgo-$tsTag.ini"
-                $srcTpl = Join-Path $pgoTplDir "php-7.1-pgo-$tsTag.ini"
-                if (-not (Test-Path $want) -and (Test-Path $srcTpl)) {
-                    Copy-Item $srcTpl $want -Force
-                    Write-Host "Mirrored PGO template php-7.1-pgo-$tsTag.ini -> php-$mm-pgo-$tsTag.ini"
+            Get-ChildItem -Path $pgoTplDir -Filter "php-7.1-*.ini" -File -ErrorAction SilentlyContinue | ForEach-Object {
+                $want = Join-Path $pgoTplDir ($_.Name -replace '^php-7\.1-', "php-$mm-")
+                if (-not (Test-Path $want)) {
+                    Copy-Item $_.FullName $want -Force
+                    Write-Host "Mirrored PGO template $($_.Name) -> $(Split-Path -Leaf $want)"
                 }
             }
         }
