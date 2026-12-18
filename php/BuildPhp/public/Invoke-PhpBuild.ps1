@@ -141,6 +141,38 @@ function Invoke-PhpBuild {
                     Write-Host "Patched ext/zip/config.w32 to link liblzma_a.lib and libzstd_a.lib on ARM64"
                 }
             }
+            # PHP <=7.3 ext/curl/config.w32 links static libcurl_a.lib without brotlidec/brotlicommon/libzstd_a
+            # required by VS16/ARM64 php-sdk 8.2 libcurl_a.lib.
+            $curlCfg = "ext\curl\config.w32"
+            if (Test-Path $curlCfg) {
+                $ct = [System.IO.File]::ReadAllText((Resolve-Path $curlCfg))
+                $cOld = 'CHECK_LIB("libcurl_a.lib;libcurl.lib", "curl", PHP_CURL)'
+                if ($ct.Contains($cOld) -and -not $ct.Contains('brotlidec.lib')) {
+                    $ct = $ct.Replace($cOld, $cOld + ' && (CHECK_LIB("brotlidec.lib", "curl", PHP_CURL) || true) && (CHECK_LIB("brotlicommon.lib", "curl", PHP_CURL) || true) && (CHECK_LIB("libzstd_a.lib", "curl", PHP_CURL) || true)')
+                    [System.IO.File]::WriteAllText((Resolve-Path $curlCfg), $ct)
+                    Write-Host "Patched ext/curl/config.w32 to link brotli and zstd libs on ARM64"
+                }
+            }
+            # PHP <=7.2 bundled PCRE1 (ext/pcre/pcrelib) SLJIT lacks MSVC ARM64 support and calls x86 __cpuid.
+            if (Test-Path "ext\pcre\pcrelib") {
+                $pcreCfg = "ext\pcre\config.w32"
+                if (Test-Path $pcreCfg) {
+                    $pt = [System.IO.File]::ReadAllText((Resolve-Path $pcreCfg))
+                    if ($pt.Contains('ARG_WITH("pcre-jit", "Enable PCRE JIT support", "yes");')) {
+                        $pt = $pt.Replace('ARG_WITH("pcre-jit", "Enable PCRE JIT support", "yes");', 'ARG_WITH("pcre-jit", "Enable PCRE JIT support", "no");')
+                        [System.IO.File]::WriteAllText((Resolve-Path $pcreCfg), $pt)
+                        Write-Host "Disabled legacy PCRE1 JIT on ARM64 in ext/pcre/config.w32"
+                    }
+                }
+                Get-ChildItem "ext\pcre\pcrelib" -Filter "*.h" -ErrorAction SilentlyContinue | ForEach-Object {
+                    $ht = [System.IO.File]::ReadAllText($_.FullName)
+                    if ($ht.Contains('#define SUPPORT_JIT')) {
+                        $ht = $ht -replace '(?m)^#define\s+SUPPORT_JIT.*$', '/* SUPPORT_JIT disabled on MSVC ARM64 */'
+                        [System.IO.File]::WriteAllText($_.FullName, $ht)
+                        Write-Host "Disabled SUPPORT_JIT in $($_.Name) on ARM64"
+                    }
+                }
+            }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
             if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
                 $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
