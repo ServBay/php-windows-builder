@@ -26,7 +26,7 @@ Function Invoke-Build {
                     $pjFull = (Resolve-Path $pjPath).Path
                     $pjText = [System.IO.File]::ReadAllText($pjFull)
                     if (-not $pjText.Contains('n = "";') -and $pjText.Contains('item = new Module_Item(n, c, dir_line, deps, contents);')) {
-                        $pjText = [regex]::Replace($pjText, '(\r?\n)(\s*item = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
+                        $pjText = [regex]::Replace($pjText, '(\r?\n)(\t\titem = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
                         [System.IO.File]::WriteAllText($pjFull, $pjText)
                         Write-Host "Patched $pjFull with n = `"`" for PHP <=8.0 phpize"
                     }

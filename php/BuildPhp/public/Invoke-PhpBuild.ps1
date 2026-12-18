@@ -124,7 +124,7 @@ function Invoke-PhpBuild {
             if (Test-Path $phpizeJsIn) {
                 $pjText = [System.IO.File]::ReadAllText((Resolve-Path $phpizeJsIn))
                 if (-not $pjText.Contains('n = "";') -and $pjText.Contains('item = new Module_Item(n, c, dir_line, deps, contents);')) {
-                    $pjText = [regex]::Replace($pjText, '(\r?\n)(\s*item = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
+                    $pjText = [regex]::Replace($pjText, '(\r?\n)(\t\titem = new Module_Item\(n, c, dir_line, deps, contents\);)', "`$1`t`tn = `"`";`$1`$2", 1)
                     [System.IO.File]::WriteAllText((Resolve-Path $phpizeJsIn), $pjText)
                     Write-Host "Backported PHP 8.1+ n = `"`" fix into win32/build/phpize.js.in"
                 }
