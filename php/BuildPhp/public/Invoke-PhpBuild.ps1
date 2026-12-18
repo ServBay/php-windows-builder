@@ -452,6 +452,19 @@ function Invoke-PhpBuild {
 
         $task = "$PSScriptRoot\..\runner\task-$Ts.bat"
 
+                # php-sdk drops pgo/tpl/php/php-7.0-pgo-*.ini (starts at 7.1); mirror from 7.1 when missing
+        $pgoTplDir = Join-Path $buildDirectory "php-sdk\pgo\tpl\php"
+        if ($PhpVersion -match '^(\d+\.\d+)' -and (Test-Path $pgoTplDir)) {
+            $mm = $Matches[1]
+            foreach ($tsTag in @("nts", "ts")) {
+                $want = Join-Path $pgoTplDir "php-$mm-pgo-$tsTag.ini"
+                $srcTpl = Join-Path $pgoTplDir "php-7.1-pgo-$tsTag.ini"
+                if (-not (Test-Path $want) -and (Test-Path $srcTpl)) {
+                    Copy-Item $srcTpl $want -Force
+                    Write-Host "Mirrored PGO template php-7.1-pgo-$tsTag.ini -> php-$mm-pgo-$tsTag.ini"
+                }
+            }
+        }
         & "$buildDirectory\php-sdk\phpsdk-starter.bat" -c $VsConfig.vs -a $Arch -s $VsConfig.toolset -t $task
         if (-not $?) {
             throw "build failed with errorlevel $LastExitCode"
