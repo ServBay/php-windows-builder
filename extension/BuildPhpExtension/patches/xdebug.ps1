@@ -1,8 +1,9 @@
 # PHP 7.0 phpize does not propagate AC_DEFINE("HAVE_XDEBUG", 1) into config.pickle.h for ZEND_EXTENSION
 if (Test-Path "config.w32") {
     $xc = Get-Content config.w32 -Raw
-    if ($xc -match 'AC_DEFINE\("HAVE_XDEBUG"' -and $xc -notmatch '/DHAVE_XDEBUG=1') {
-        $xc = $xc -replace 'AC_DEFINE\("HAVE_XDEBUG"[^\r\n]*\);', '$0' + "`r`n`tADD_FLAG(`"CFLAGS_XDEBUG`", `" /DHAVE_XDEBUG=1 `");"
+    $targetDef = 'AC_DEFINE("HAVE_XDEBUG", 1, "Xdebug support");'
+    if ($xc.Contains($targetDef) -and -not $xc.Contains('/DHAVE_XDEBUG=1')) {
+        $xc = $xc.Replace($targetDef, $targetDef + "`r`n`tADD_FLAG(`"CFLAGS_XDEBUG`", `" /DHAVE_XDEBUG=1 `");")
         Set-Content config.w32 -Value $xc -NoNewline
         Write-Host "Added /DHAVE_XDEBUG=1 to xdebug config.w32"
     }
