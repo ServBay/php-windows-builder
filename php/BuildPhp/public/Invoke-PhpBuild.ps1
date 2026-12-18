@@ -188,6 +188,29 @@ function Invoke-PhpBuild {
 		}
 #endif
 '@
+                                        # PHP 7.3 variant: no vec_err accumulator, checks _mm_movemask_epi8(block) per 16-byte chunk
+                    $cpText = $cpText -replace '(?s)while \(end - idx > 15\) \{\s*const __m128i block = _mm_load_si128\(\(__m128i \*\)idx\);\s*if \(_mm_movemask_epi8\(block\)\) \{\s*ASCII_FAIL_RETURN\(\)\s*\}\s*idx \+= 16;\s*\}', @'
+#ifdef _M_ARM64
+		uint8x16_t ver_err = {0};
+		while (end - idx > 15) {
+			const uint8x16_t block = vld1q_u8((const void*)idx);
+			ver_err = vorrq_u8(ver_err, block);
+			idx += 16;
+		}
+		ver_err = vshrq_n_u8(ver_err, 7);
+		if (vmaxvq_u8(ver_err)) {
+			ASCII_FAIL_RETURN()
+		}
+#else
+		while (end - idx > 15) {
+			const __m128i block = _mm_load_si128((__m128i *)idx);
+			if (_mm_movemask_epi8(block)) {
+				ASCII_FAIL_RETURN()
+			}
+			idx += 16;
+		}
+#endif
+'@
                     $cpText = $cpText -replace '(?s)const __m128i mask = _mm_set1_epi32\(0\);.*?ret_idx \+= 8;\s*\}', @'
 #ifdef _M_ARM64
 			while (end - idx > 15) {
