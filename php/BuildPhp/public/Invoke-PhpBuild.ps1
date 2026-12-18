@@ -202,6 +202,17 @@ function Invoke-PhpBuild {
                     Write-Host "Patched ext/intl/config.w32 with /std:c++17 and ICU 70+ macros"
                 }
             }
+            # PHP <=7.2 win32/build/mkdist.php uses deprecated $hdr_data{$i} curly brace indexing,
+            # which is a fatal parse error under php-sdk's host PHP 8.x runtime.
+            $mkd = "win32\build\mkdist.php"
+            if (Test-Path $mkd) {
+                $mt = [System.IO.File]::ReadAllText((Resolve-Path $mkd))
+                if ($mt.Contains('$hdr_data{$i}')) {
+                    $mt = $mt.Replace('$hdr_data{$i}', '$hdr_data[$i]')
+                    [System.IO.File]::WriteAllText((Resolve-Path $mkd), $mt)
+                    Write-Host "Patched win32/build/mkdist.php curly brace string indexing for PHP 8 host"
+                }
+            }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
             if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
                 $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
