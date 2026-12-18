@@ -53,10 +53,12 @@ Function Invoke-Tests {
                     '-q',
                     '--offline',
                     '--show-diff',
-                    '--show-slow 1000',
                     '--set-timeout 120',
                     '-g FAIL,XFAIL,BORK,WARN,LEAK,SKIP'
                 )
+                if($Config.php_version -ge '7.2') {
+                    $test_runner_args += '--show-slow 1000'
+                }
             }
             $test_workers = 8
             if($null -ne $env:TEST_WORKERS -and $env:TEST_WORKERS -ne '') {
