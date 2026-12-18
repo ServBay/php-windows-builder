@@ -114,6 +114,11 @@ function Invoke-PhpBuild {
                     $cuChanged = $true
                     Write-Host "Patched win32/build/confutils.js to skip x86 SSE2 intrinsics on ARM64"
                 }
+                if ($cuText.Contains('Dnsapi.lib psapi.lib")') -and -not $cuText.Contains('bcrypt.lib')) {
+                    $cuText = $cuText.Replace('Dnsapi.lib psapi.lib")', 'Dnsapi.lib psapi.lib bcrypt.lib")')
+                    $cuChanged = $true
+                    Write-Host "Patched win32/build/confutils.js to link bcrypt.lib on PHP <=7.1 ARM64"
+                }
                 if ($cuChanged) {
                     [System.IO.File]::WriteAllText((Resolve-Path $confutilsPath), $cuText)
                 }
