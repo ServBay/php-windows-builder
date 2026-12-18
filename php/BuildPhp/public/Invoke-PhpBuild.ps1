@@ -218,6 +218,25 @@ function Invoke-PhpBuild {
                     Write-Host "Patched win32/build/mkdist.php curly brace string indexing for PHP 8 host"
                 }
             }
+            # PHP 7.0 oniguruma 6.9+ & libtidy 5.x compatibility (php-sdk 8.2 deps)
+            $mbReg = "ext\mbstring\php_mbregex.c"
+            if (Test-Path $mbReg) {
+                $mbt = [System.IO.File]::ReadAllText((Resolve-Path $mbReg))
+                if ($mbt.Contains('rc->options != options || rc->enc != enc || rc->syntax != syntax')) {
+                    $mbt = $mbt.Replace('rc->options != options || rc->enc != enc || rc->syntax != syntax', 'onig_get_options(rc) != options || onig_get_encoding(rc) != enc || onig_get_syntax(rc) != syntax')
+                    [System.IO.File]::WriteAllText((Resolve-Path $mbReg), $mbt)
+                    Write-Host "Patched ext/mbstring/php_mbregex.c for Oniguruma 6.9+"
+                }
+            }
+            $tidyC = "ext\tidy\tidy.c"
+            if (Test-Path $tidyC) {
+                $tdt = [System.IO.File]::ReadAllText((Resolve-Path $tidyC))
+                if ($tdt.Contains('#include "buffio.h"')) {
+                    $tdt = $tdt.Replace('#include "buffio.h"', '#include "tidybuffio.h"')
+                    [System.IO.File]::WriteAllText((Resolve-Path $tidyC), $tdt)
+                    Write-Host "Patched ext/tidy/tidy.c to include tidybuffio.h for libtidy 5.x"
+                }
+            }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
             if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
                 $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
