@@ -129,6 +129,18 @@ function Invoke-PhpBuild {
                     Write-Host "Backported PHP 8.1+ n = `"`" fix into win32/build/phpize.js.in"
                 }
             }
+            # PHP 7.2/7.3 ext/zip/config.w32 links static libzip_a.lib without liblzma_a.lib/libzstd_a.lib
+            # required by VS16/ARM64 php-sdk 8.2 libzip_a.lib (zip_algorithm_xz.obj).
+            $zipCfg = "ext\zip\config.w32"
+            if (Test-Path $zipCfg) {
+                $zt = [System.IO.File]::ReadAllText((Resolve-Path $zipCfg))
+                $zOld = 'CHECK_LIB("libbz2_a.lib", "zip", PHP_ZIP) && CHECK_LIB("zlib_a.lib", "zip", PHP_ZIP)'
+                if ($zt.Contains('CHECK_LIB("libzip_a.lib", "zip", PHP_ZIP)') -and $zt.Contains($zOld) -and -not $zt.Contains('liblzma_a.lib')) {
+                    $zt = $zt.Replace($zOld, $zOld + ' && (CHECK_LIB("liblzma_a.lib", "zip", PHP_ZIP) || true) && (CHECK_LIB("libzstd_a.lib", "zip", PHP_ZIP) || true)')
+                    [System.IO.File]::WriteAllText((Resolve-Path $zipCfg), $zt)
+                    Write-Host "Patched ext/zip/config.w32 to link liblzma_a.lib and libzstd_a.lib on ARM64"
+                }
+            }
             # Backport PHP 8.2 armasm64 fiber assembly for PHP 8.1 on Windows ARM64
             if ((Test-Path "Zend\zend_fibers.c") -and -not (Test-Path "Zend\asm\jump_arm64_aapcs_pe_armasm.asm")) {
                 $fiberResDir = Join-Path $PSScriptRoot "..\resources\arm64-fiber"
